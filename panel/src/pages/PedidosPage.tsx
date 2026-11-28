@@ -76,6 +76,11 @@ function diaColombia(dias = 0) {
  * Rango de un dia de Colombia en UTC (como el panel oficial: las 00:00 de
  * Colombia son las 05:00Z): "2026-11-01" -> [01T05:00Z, 02T04:59:59.999Z].
  */
+/** "2026-11-27" -> "2026-11-28" */
+function diaSiguiente(dia: string) {
+  return new Date(Date.parse(`${dia}T12:00:00.000Z`) + 86400 * 1000).toISOString().slice(0, 10);
+}
+
 function rangoColombia(desde: string, hasta: string): [number, number] {
   const ini = Date.parse(`${desde}T05:00:00.000Z`);
   const fin = Date.parse(`${hasta}T05:00:00.000Z`) + 86400 * 1000 - 1;
@@ -252,8 +257,11 @@ export function PedidosPage() {
         name: "date",
         searchValues:
           filtros.desde && filtros.hasta
-            ? // como el panel oficial: de las 00:00 del primer dia a las 23:59:59 del ultimo, hora de Colombia
-              [rangoColombia(filtros.desde, filtros.hasta).map((t) => new Date(t).toISOString()).join("|")]
+            ? // LucidSales respeta la HORA del inicio pero del final solo toma la
+              // FECHA (hasta las 23:59 UTC). Un dia de Colombia termina a las
+              // 04:59 UTC del dia siguiente: se pide hasta ese dia y aqui se
+              // dejan solo los del rango exacto (ver la carga).
+              [`${new Date(rangoColombia(filtros.desde, filtros.hasta)[0]).toISOString()}|${diaSiguiente(filtros.hasta)}`]
             : [],
         sortOrder,
       },
@@ -295,6 +303,21 @@ export function PedidosPage() {
         ).then((r) => {
           if (!cancel) setInfoEnvio(r);
           return { pedidos: r?.pedidos ?? [], totalRecords: r?.total ?? 0, numPages: r?.numPages ?? 1 };
+        })
+      : filtros.desde && filtros.hasta
+      ? // con fechas: se traen TODOS los del rango (la API devuelve de mas al
+        // final) y se pagina aqui, para que el total y las paginas cuadren
+        pedidos.list({ idEmpresa, page: 1, itemsPerPage: 3000, search, filters: filtersJson }).then((r: any) => {
+          const [ini, fin] = rangoColombia(filtros.desde, filtros.hasta);
+          const todos = (Array.isArray(r?.pedidos) ? r.pedidos : []).filter((p: any) => {
+            const t = Date.parse(String(p?.Fecha ?? p?.CreatedAt ?? ""));
+            return Number.isNaN(t) || (t >= ini && t <= fin);
+          });
+          return {
+            pedidos: todos.slice((page - 1) * itemsPerPage, page * itemsPerPage),
+            totalRecords: todos.length,
+            numPages: Math.max(1, Math.ceil(todos.length / itemsPerPage)),
+          };
         })
       : pedidos.list({ idEmpresa, page, itemsPerPage, search, filters: filtersJson });
     if (!filtroEnvio) setInfoEnvio(null);
