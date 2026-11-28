@@ -202,6 +202,8 @@ const EQUIVALENTES_UBICACION = [
   ["tolu viejo", "toluviejo"],
   // Mesitas del Colegio (Cundinamarca): en Dropi es "El Colegio (mesitas)"
   ["el colegio mesitas", "el colegio", "mesitas del colegio", "mesitas", "colegio mesitas", "mesitas el colegio"],
+  // El Copey (Cesar): el cliente escribe "Copey"
+  ["el copey", "copey"],
   // Yondó (Antioquia): en Dropi es "Casabe - Yondo"
   ["casabe yondo", "yondo", "casabe", "yondo casabe"],
   // Ansermanuevo (Valle): en Dropi es "Anserma Nuevo" (Anserma, Caldas, es otro)

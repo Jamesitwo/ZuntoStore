@@ -749,6 +749,11 @@ test("Mesitas del Colegio en Dropi es El Colegio (mesitas)", () => {
   assert.equal(coincideUbicacion("Colegio", v, "Cundinamarca"), false);
 });
 
+test("Copey en Dropi es EL COPEY", () => {
+  assert.equal(coincideUbicacion("EL COPEY", variantesUbicacion("Copey"), "Cesar"), true);
+  assert.equal(coincideUbicacion("EL COPEY", variantesUbicacion("El Copey"), "Cesar"), true);
+});
+
 test("Yondó en Dropi es Casabe - Yondo", () => {
   assert.equal(coincideUbicacion("Casabe - Yondo", variantesUbicacion("Yondó"), "Antioquia"), true);
   assert.equal(coincideUbicacion("Casabe - Yondo", variantesUbicacion("Yondo"), "Antioquia"), true);
