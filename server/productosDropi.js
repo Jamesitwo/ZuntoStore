@@ -75,6 +75,12 @@ export function parsearCsv(texto) {
  *   - el publicado en la web (.../d/e/<ID>/pub?output=csv)
  * Devuelve null si no es un Google Sheets.
  */
+/** id del producto en un link de Dropi (.../product-details/<id>/...) o null. */
+export function idDeLinkDropi(link) {
+  const m = String(link ?? "").match(/product-details\/(\d+)/);
+  return m ? m[1] : null;
+}
+
 export function urlCsvDeSheet(link) {
   const t = String(link ?? "").trim();
   if (!t) return null;
@@ -149,6 +155,8 @@ export function crearProductosDropi({
     const iLink = cab.indexOf("dropilink");
     const iTransportadora = cab.indexOf("transportadora");
     const iNombre = cab.indexOf("nombre");
+    // id del producto en LucidSales ("par" en unas hojas, "id" en otras)
+    const iPar = cab.indexOf("par") >= 0 ? cab.indexOf("par") : cab.indexOf("id");
     if (iDropi < 0 || iLink < 0) {
       throw new ErrorApi(
         400,
@@ -156,6 +164,9 @@ export function crearProductosDropi({
       );
     }
     const filas = new Map();
+    // todas las filas de cada idProductoDropi (varios productos de LucidSales
+    // pueden apuntar al mismo de Dropi)
+    const grupos = new Map();
     let sinLink = 0;
     for (const fila of crudas.slice(1)) {
       const idDropi = String(fila[iDropi] ?? "").trim();
@@ -163,13 +174,18 @@ export function crearProductosDropi({
       const clave = normalizarIdDropi(idDropi);
       const dropiLink = String(fila[iLink] ?? "").trim();
       if (!dropiLink) sinLink++;
-      filas.set(clave, {
+      const f = {
         idProductoDropi: clave,
+        par: iPar >= 0 ? String(fila[iPar] ?? "").trim().replace(/[.,]0+$/, "") : "",
         nombre: iNombre >= 0 ? String(fila[iNombre] ?? "").trim() : "",
         dropiLink,
         transportadora: iTransportadora >= 0 ? String(fila[iTransportadora] ?? "").trim() : "",
-      });
+      };
+      filas.set(clave, f);
+      if (!grupos.has(clave)) grupos.set(clave, []);
+      grupos.get(clave).push(f);
     }
+    filas.grupos = grupos;
     return { filas, sinLink };
   }
 
@@ -193,16 +209,25 @@ export function crearProductosDropi({
    * el sheet otra vez (pudo agregarse hace poco). -> fila | null; undefined si
    * no se pudo descargar el sheet.
    */
-  async function buscar(idDropi) {
+  async function buscar(idDropi, { idProducto = null } = {}) {
     const k = normalizarIdDropi(idDropi);
     let filas = await cargar();
     if (!filas) return undefined;
-    let fila = filas.get(k);
-    if (!fila) {
-      filas = await cargar({ forzar: true });
-      fila = filas?.get(k);
-    }
-    return fila ?? null;
+    if (!filas.get(k)) filas = await cargar({ forzar: true });
+    const fila = filas?.get(k);
+    if (!fila) return null;
+    const grupo = filas.grupos?.get(k) ?? [fila];
+    // 1) la fila de ESTE producto de LucidSales (columna par/id), si la hay
+    const par = idProducto != null ? String(idProducto).trim() : "";
+    const propia = (par && grupo.find((f) => f.par === par)) || fila;
+    // 2) el dropiLink debe ser del mismo producto de Dropi: si en la fila se
+    //    cambio el idProductoDropi y quedo el link viejo, se usa el link de
+    //    otra fila con ese id; si no hay, se avisa (no se sube al producto viejo)
+    const idLink = idDeLinkDropi(propia.dropiLink);
+    if (!idLink || idLink === k) return propia;
+    const buena = grupo.find((f) => idDeLinkDropi(f.dropiLink) === k);
+    if (buena) return { ...propia, dropiLink: buena.dropiLink, linkCorregido: { de: propia.dropiLink, idLink } };
+    return { ...propia, linkNoCoincide: idLink };
   }
 
   function estado() {

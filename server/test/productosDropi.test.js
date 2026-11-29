@@ -100,3 +100,26 @@ test("si el id no está en la copia en memoria, vuelve a bajar el sheet (se agre
   assert.equal(bajadas, 2);
   assert.equal(await p.buscar("333"), null);
 });
+
+test("dos productos de LucidSales con el mismo idProductoDropi y uno con el dropiLink viejo: se usa el link bueno", async () => {
+  const U = "https://app.dropi.co/dashboard/product-details/";
+  const csv = [
+    "par,Nombre,idProductoDropi,nameProductoDropi,dropiLink",
+    `46257,Pistola + raches,2223851,Combo,${U}2223851/combo-raches`,
+    `75533,Pulverizadora + raches,2223851,Combo,${U}2312178/combo-viejo`,
+  ].join("\n");
+  const p = crearProductosDropi({
+    url: "https://docs.google.com/spreadsheets/d/1I6w0diNVM00Ch08MvH24Gh_QkDv-mRmfCrcpFDz6AZM/export?format=csv",
+    fetchImpl: async () => ({ status: 200, text: async () => csv }),
+  });
+  const f = await p.buscar("2223851", { idProducto: 75533 });
+  assert.equal(f.par, "75533");
+  assert.equal(f.dropiLink, `${U}2223851/combo-raches`);
+  assert.equal(f.linkCorregido.idLink, "2312178");
+  // sin fila buena con ese id: se avisa, no se usa el link de otro producto
+  const solo = crearProductosDropi({
+    url: "https://docs.google.com/spreadsheets/d/1I6w0diNVM00Ch08MvH24Gh_QkDv-mRmfCrcpFDz6AZM/export?format=csv",
+    fetchImpl: async () => ({ status: 200, text: async () => `par,Nombre,idProductoDropi,dropiLink\n75533,X,2223851,${U}2312178/viejo\n` }),
+  });
+  assert.equal((await solo.buscar("2223851", { idProducto: "75533" })).linkNoCoincide, "2312178");
+});

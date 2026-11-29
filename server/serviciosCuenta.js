@@ -109,10 +109,20 @@ export function crearServiciosCuenta({ cuenta, config, inter, turnoDropi = null 
     }
     if (!productosDropi.listo) throw new Error("no está configurado el Google Sheets de productos (Ajustes → Subida a Dropi → Google Sheets de productos)");
     // (si no esta en la copia en memoria, buscar() baja el sheet otra vez)
-    const fila = await productosDropi.buscar(idDropi);
+    const fila = await productosDropi.buscar(idDropi, { idProducto });
     if (fila === undefined) throw new Error("no se pudo descargar el Google Sheets de productos (¿sigue compartido como CSV?)");
     if (!fila) throw new Error(`el idProductoDropi ${idDropi} de «${nombre}» no está en el Google Sheets (columna idProductoDropi)`);
     if (!fila.dropiLink) throw new Error(`en el Google Sheets la fila de ${idDropi} («${nombre}») no tiene dropiLink`);
+    if (fila.linkNoCoincide) {
+      throw new Error(
+        `en el Google Sheets la fila de «${nombre}» tiene idProductoDropi ${idDropi} pero su dropiLink es de otro producto de Dropi (${fila.linkNoCoincide}): corrige la columna dropiLink`,
+      );
+    }
+    if (fila.linkCorregido) {
+      console.warn(
+        `[productosDropi] «${nombre}»: el dropiLink de su fila es del producto ${fila.linkCorregido.idLink}, no del ${idDropi}; se usa el link de otra fila con ${idDropi}`,
+      );
+    }
     return fila.dropiLink;
   };
   const extraerLLM = crearExtractorLLM(config);
