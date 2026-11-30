@@ -502,3 +502,11 @@ test("vía con nombre y «Casa No.»: «Calle San Carlo, Casa No. 33-33» = Call
   assert.equal(validarDireccion("Calle San Carlos casa 33-33").normalizada, "Calle San Carlos # 33-33");
   assert.equal(validarDireccion("Calle San Carlos, casa 33").ok, false);
 });
+
+test("«Trasversal» (sin n) y otras formas mal escritas = Transversal", () => {
+  const r = parsearDireccion("Trasversal 23 bis 44a 14 sur casa tocar en la ventana");
+  assert.equal(r.tipoVia, "Transversal");
+  assert.equal(r.normalizada, "Transversal 23 Bis # 44A-14 Sur, Casa tocar en la ventana");
+  for (const w of ["Trasv", "Transbersal", "Trasnversal"]) assert.equal(tipoViaCanonico(w), "Transversal");
+  assert.equal(validarDireccion("Trasversal 23 bis 44a 14 sur").ok, true);
+});
