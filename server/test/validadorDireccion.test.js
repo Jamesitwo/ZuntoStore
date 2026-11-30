@@ -459,3 +459,9 @@ test("esquina + número de casa: el mapa decide sobre cuál vía queda la casa",
   ]);
   assert.deepEqual(candidatosNumeroPegado("Cra 5 con calle 8 casa 12"), ["Cra 5 # 8-12", "Calle 8 # 5-12"]);
 });
+
+test("esquina separada con coma: «Calle 8A, Carrera 12, Casa 77» -> dos candidatos para el mapa", () => {
+  assert.deepEqual(candidatosNumeroPegado("Calle 8A, Carrera 12, Casa 77"), ["Calle 8A # 12-77", "Cra 12 # 8A-77"]);
+  // la segunda parte tiene que ser una via (no una manzana o un barrio)
+  assert.deepEqual(candidatosNumeroPegado("Calle 8A, Manzana 12, Casa 77"), []);
+});

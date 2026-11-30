@@ -13,7 +13,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { ErrorApi } from "./errores.js";
-import { normalizarTextoDir, parsearDireccion, recogeEnOficina, validarDireccion } from "./direccionColombia.js";
+import { normalizarTextoDir, parsearDireccion, recogeEnOficina, tipoViaCanonico, validarDireccion } from "./direccionColombia.js";
 import { escribirJsonSeguro, leerJsonSeguro } from "./secretos.js";
 
 const GEOCODE = "https://maps.googleapis.com/maps/api/geocode/json";
@@ -78,9 +78,9 @@ export function candidatosNumeroPegado(direccion) {
     .replace(/\s(?:n[o°º]\.?|nro\.?|n[uú]mero|num\.?|n)\s*(?=\d{3,4}\b)/i, " # ");
   // esquina + numero de casa ("Calle 10 Sur con Carrera 18, Casa 33"): la casa
   // queda sobre una de las dos vias; el mapa dice cual ("Calle 10 Sur # 18-33"
-  // o "Cra 18 # 10 Sur-33")
-  const esq = /^([a-záéíóúñ.]+)\s+(\d{1,3}\s*[a-z]?)(\s+(?:bis|sur|este|oeste|norte))?\s+(?:con|x|y|esquina|esq\.?)\s+([a-záéíóúñ.]+)\s+(\d{1,3}\s*[a-z]?)(\s+(?:bis|sur|este|oeste|norte))?\s*[,.]?\s*(?:casa|cs|csa|placa)\.?\s*(?:#|n[o°º]\.?)?\s*(\d{1,3})\b(?!\s*[-–]\s*\d)\s*[,.]?\s*(.*)$/i.exec(t);
-  if (esq) {
+  // o "Cra 18 # 10 Sur-33"). Tambien con coma: "Calle 8A, Carrera 12, Casa 77"
+  const esq = /^([a-záéíóúñ.]+)\s+(\d{1,3}\s*[a-z]?)(\s+(?:bis|sur|este|oeste|norte))?(?:\s+(?:con|x|y|esquina|esq\.?)\s+|\s*,\s*)([a-záéíóúñ.]+)\s+(\d{1,3}\s*[a-z]?)(\s+(?:bis|sur|este|oeste|norte))?\s*[,.]?\s*(?:casa|cs|csa|placa)\.?\s*(?:#|n[o°º]\.?)?\s*(\d{1,3})\b(?!\s*[-–]\s*\d)\s*[,.]?\s*(.*)$/i.exec(t);
+  if (esq && tipoViaCanonico(esq[1]) && tipoViaCanonico(esq[4])) {
     const [, tipo1, n1, s1 = "", tipo2, n2, s2 = "", casa, resto] = esq;
     const fin = resto ? `, ${resto}` : "";
     const cands = [
