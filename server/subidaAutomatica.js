@@ -811,7 +811,15 @@ export function crearSubidaAutomatica({
     procesados: {},
   };
 
+  /**
+   * Mientras corre una vuelta, su estado en memoria ES el estado: lo que se
+   * cambie desde el panel (Reintentar, aprobar un repetido, la config) se hace
+   * sobre ese mismo objeto. Si no, la vuelta lo pisaba al guardar con su copia
+   * vieja (p. ej. «Reintentar» de 200 agotados volvia a dejarlos agotados).
+   */
+  let cVuelta = null;
   function leer() {
+    if (cVuelta) return cVuelta;
     try {
       return { ...DEFECTO, ...JSON.parse(fs.readFileSync(archivo, "utf8")) };
     } catch {
@@ -1089,6 +1097,7 @@ export function crearSubidaAutomatica({
     if (!c.automatico && !opciones.forzar) return { ok: true, saltado: "desactivado" };
     if (corriendo) return { ok: true, saltado: "en curso" };
     corriendo = true;
+    cVuelta = c;
     vueltaDesde = new Date().toISOString();
     // una vuelta normal mira todos; una inmediata, solo los suyos. Los que se
     // pidan durante la vuelta quedan para la inmediata de despues.
@@ -1897,6 +1906,7 @@ export function crearSubidaAutomatica({
       return { ok: false, error: msg };
     } finally {
       corriendo = false;
+      cVuelta = null;
       vueltaDesde = null;
       if (!enRonda) parar = false;
       // reintentos inmediatos que llegaron mientras corria esta vuelta
@@ -2276,6 +2286,25 @@ export function crearSubidaAutomatica({
       for (const k of ids) delete c.procesados[k];
       if (ids.length && !guardar(c)) throw new ErrorApi(500, "No se pudo guardar el reintento");
       return { ok: true, rearmados: ids.length };
+    },
+
+    /**
+     * Reintentar varios agotados de una vez (boton del producto agotado). Los
+     * que ya no estan agotados (se subieron, cambiaron) se saltan sin error.
+     */
+    rearmarAgotados(ids = []) {
+      const c = leer();
+      const listos = [];
+      for (const x of Array.isArray(ids) ? ids : []) {
+        const k = String(x ?? "").trim();
+        if (k && c.procesados?.[k]?.accion === "sin-stock") {
+          delete c.procesados[k];
+          listos.push(k);
+        }
+      }
+      if (listos.length && !guardar(c)) throw new ErrorApi(500, "No se pudo guardar el reintento");
+      subirYa(listos);
+      return { ok: true, rearmados: listos.length, saltados: (Array.isArray(ids) ? ids.length : 0) - listos.length, ahora: true };
     },
 
     /** Libera un resultado incierto solo tras conciliación humana explícita. */

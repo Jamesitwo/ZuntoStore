@@ -2006,6 +2006,10 @@ export function crearManejador({
         json(res, 200, subida.rearmarRevision());
         return;
       }
+      if (Array.isArray(cuerpo?.agotados)) {
+        json(res, 200, subida.rearmarAgotados(cuerpo.agotados));
+        return;
+      }
       json(res, 200, subida.rearmar(cuerpo?.id, cuerpo?.confirmarNoCreado));
       return;
     }

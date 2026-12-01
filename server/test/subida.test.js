@@ -1893,3 +1893,40 @@ test("reintentar un agotado lo sube ya (vuelta solo con el), sin esperar la rond
   assert.equal(s.estadoPedido(otro).intentos, antesOtro, "el otro pedido no se toco");
   fs.rmSync(ruta, { force: true });
 });
+
+test("reintentar agotados MIENTRAS corre una vuelta: la vuelta no los vuelve a dejar agotados", async () => {
+  let fase = "agotado";
+  let soltar = null;
+  const { s, ruta, subidos } = armar({
+    pedidos: [
+      { id: 1, EstadoPedido: 0, completo: COMPLETO },
+      { id: 2, EstadoPedido: 0, completo: { ...COMPLETO, id: 2 } },
+      { id: 3, EstadoPedido: 0, completo: { ...COMPLETO, id: 3 } },
+    ],
+    respuestaDropi: async () => {
+      if (fase === "agotado") return { ok: false, creado: false, sinStock: true, detalle: "agotado" };
+      if (fase === "lenta") {
+        fase = "ok";
+        await new Promise((r) => (soltar = r)); // la vuelta se queda en Dropi
+      }
+      return { ok: true, creado: true, seguro: true };
+    },
+  });
+  s.configurar({ automatico: true, dryRun: false, maxIntentos: 5 });
+  await s.tick({ forzar: true });
+  assert.equal(s.agotados()[0]?.pedidos.length, 3);
+  // una vuelta solo con el 1, que se queda esperando a Dropi
+  fase = "lenta";
+  s.rearmar(1);
+  for (let i = 0; i < 60 && !soltar; i++) await new Promise((r) => setTimeout(r, 50));
+  assert.ok(soltar, "la vuelta inmediata arranco");
+  // mientras tanto: Reintentar del producto con los otros dos
+  const r = s.rearmarAgotados(["2", "3", "99"]);
+  assert.deepEqual([r.rearmados, r.saltados], [2, 1]);
+  soltar();
+  for (let i = 0; i < 100 && subidos.length < 6; i++) await new Promise((r) => setTimeout(r, 50));
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(s.agotados().length, 0, "ninguno quedo agotado");
+  for (const k of ["1", "2", "3"]) assert.match(s.estadoPedido(k).accion, /^subido/, `pedido ${k}`);
+  fs.rmSync(ruta, { force: true });
+});
