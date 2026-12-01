@@ -180,6 +180,9 @@ export const creador = {
   editar: (id: string, cambios: Record<string, unknown>) =>
     backend<{ ok: boolean; proyecto: Proyecto }>(`${P}/proyectos/${id}`, { method: "POST", body: cambios }),
   planear: (id: string) => backend<{ ok: boolean; proyecto: Proyecto }>(`${P}/proyectos/${id}/planear`, { method: "POST", body: {} }),
+  /** Plan pegado (JSON con el formato del plan de la IA): sin llamar a la IA. */
+  importarPlan: (id: string, json: string) =>
+    backend<{ ok: boolean; proyecto: Proyecto; avisos?: string[] }>(`${P}/proyectos/${id}/importar`, { method: "POST", body: { json } }),
   agregarCreativo: (id: string, tipo: "imagen" | "video") =>
     backend<{ ok: boolean; proyecto: Proyecto }>(`${P}/proyectos/${id}/creativos`, { method: "POST", body: { tipo } }),
   /** La IA escribe un creativo: uno nuevo del tipo pedido, o uno existente (cid). */

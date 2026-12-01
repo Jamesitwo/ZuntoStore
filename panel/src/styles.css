@@ -5825,3 +5825,8 @@ tr.fila-tienda-nueva > td:first-child { box-shadow: inset 3px 0 0 #cbb596; }
 .importar-ia-fila.error { border-color: #f5c2c0; background: #fff7f6; }
 .importar-ia-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .importar-ia-precio input { display: block; width: 120px; margin-top: 2px; }
+
+/* Creador: plan pegado en JSON */
+.creador-json { margin: 12px 0; }
+.creador-json > summary { cursor: pointer; font-weight: 600; }
+.creador-json > .field { margin-top: 8px; }

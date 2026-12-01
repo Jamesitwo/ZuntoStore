@@ -247,6 +247,8 @@ function NuevoProyecto({ ajustes }: { ajustes: AjustesCreador }) {
   const [conPersonaje, setConPersonaje] = useState(true);
   const [creatividad, setCreatividad] = useState<Creatividad>("equilibrada");
   const [textosVideo, setTextosVideo] = useState(false);
+  // plan ya hecho (JSON pegado): se usa en vez de pedirlo a la IA
+  const [planJSON, setPlanJSON] = useState("");
   const [modeloVideo, setModeloVideo] = useState("");
   const [declaraciones, setDeclaraciones] = useState("");
   const [presupuesto, setPresupuesto] = useState(String(ajustes.presupuesto));
@@ -416,8 +418,18 @@ function NuevoProyecto({ ajustes }: { ajustes: AjustesCreador }) {
         presupuesto: Number(presupuesto),
         notas: form.notas,
       });
-      await creador.planear(r.proyecto.id);
-      toast.success("Proyecto creado: la IA está escribiendo el plan");
+      if (planJSON.trim()) {
+        try {
+          const ri = await creador.importarPlan(r.proyecto.id, planJSON);
+          toast.success("Proyecto creado con el plan pegado");
+          for (const a of ri.avisos ?? []) toast.info(a);
+        } catch (e) {
+          toast.error(`El proyecto se creó, pero el JSON no se pudo usar: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      } else {
+        await creador.planear(r.proyecto.id);
+        toast.success("Proyecto creado: la IA está escribiendo el plan");
+      }
       navigate(`/creador/${r.proyecto.id}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -621,10 +633,15 @@ function NuevoProyecto({ ajustes }: { ajustes: AjustesCreador }) {
         />
       </Campo>
 
+      <details className="creador-json" open={Boolean(planJSON)}>
+        <summary>¿Ya tienes el plan en JSON? Pégalo aquí en vez de pedírselo a la IA</summary>
+        <CampoPlanJSON valor={planJSON} onCambio={setPlanJSON} />
+      </details>
+
       <ErrorBanner error={error} />
       <div className="row gap creador-acciones">
         <button type="button" className="btn primary" disabled={enviando || !form.nombre || !form.precio || !fotos.length} onClick={() => void crear()}>
-          {enviando ? "Creando…" : "Crear y pedir el plan a la IA"}
+          {enviando ? "Creando…" : planJSON.trim() ? "Crear con el plan pegado" : "Crear y pedir el plan a la IA"}
         </button>
         <span className="muted small">
           Escribir el plan no gasta créditos de TopView. Generar estos creativos costará unos {costo.toFixed(1)} créditos.
@@ -1075,6 +1092,8 @@ function DetalleProyecto({ id }: { id: string }) {
   // publicacion normal en la pagina de Facebook
   const [publicar, setPublicar] = useState<{ c: Creativo; texto: string } | null>(null);
   const [descargando, setDescargando] = useState<string | null>(null);
+  // plan pegado en JSON (reemplaza el plan actual)
+  const [pegarJSON, setPegarJSON] = useState<string | null>(null);
   const { session } = useAuth();
   const preguntar = useConfirmar();
 
@@ -1300,9 +1319,54 @@ function DetalleProyecto({ id }: { id: string }) {
           La IA no pudo escribir el plan: {p.errorPlan}{" "}
           <button type="button" className="btn-link" onClick={() => void accion("plan", () => creador.planear(id))}>
             Reintentar
+          </button>{" "}
+          ·{" "}
+          <button type="button" className="btn-link" onClick={() => setPegarJSON("")}>
+            Pegar un plan en JSON
           </button>
         </div>
       ) : null}
+      {!p.planeando && !p.errorPlan && !p.creativos.length ? (
+        <div className="row gap">
+          <button type="button" className="btn ghost sm" onClick={() => setPegarJSON("")}>
+            {"{ }"} Pegar el plan en JSON
+          </button>
+        </div>
+      ) : null}
+      <Modal
+        open={pegarJSON !== null}
+        title="Pegar el plan en JSON"
+        wide
+        onClose={() => setPegarJSON(null)}
+        footer={
+          <>
+            <button type="button" className="btn ghost" onClick={() => setPegarJSON(null)}>
+              Cancelar
+            </button>
+            <button
+              type="button"
+              className="btn primary"
+              disabled={!pegarJSON?.trim() || trabajando === "importar"}
+              onClick={() =>
+                void accion("importar", async () => {
+                  const r = await creador.importarPlan(id, pegarJSON ?? "");
+                  setPegarJSON(null);
+                  toast.success("Plan cargado desde el JSON");
+                  for (const a of r.avisos ?? []) toast.info(a);
+                  return r;
+                })
+              }
+            >
+              {trabajando === "importar" ? "Cargando…" : "Usar este plan"}
+            </button>
+          </>
+        }
+      >
+        {p.creativos.length ? (
+          <p className="banner warn">Reemplaza los creativos, la ficha y la bienvenida actuales de este proyecto.</p>
+        ) : null}
+        <CampoPlanJSON valor={pegarJSON ?? ""} onCambio={setPegarJSON} fotos={p.fotos.length} />
+      </Modal>
       {p.concepto && p.creativos.length ? (
         <div className="card creador-concepto">
           <span className="creador-concepto-etiqueta">Concepto</span>
@@ -1333,6 +1397,11 @@ function DetalleProyecto({ id }: { id: string }) {
             {!campanaHecha && !generando && !p.planeando ? (
               <button type="button" className="btn ghost sm" onClick={() => setConfirmar("replanear")}>
                 ↻ Otras ideas
+              </button>
+            ) : null}
+            {!campanaHecha && !generando && !p.planeando ? (
+              <button type="button" className="btn ghost sm" onClick={() => setPegarJSON("")}>
+                {"{ }"} Pegar JSON
               </button>
             ) : null}
           </div>
@@ -2078,6 +2147,54 @@ function TextoCopiable({
 }
 
 /** Elige el modelo de video de TopView; "" = el de los ajustes. */
+/** Textarea + archivo para el plan en JSON (el mismo formato que escribe la IA). */
+function CampoPlanJSON({ valor, onCambio, fotos }: { valor: string; onCambio: (v: string) => void; fotos?: number }) {
+  const [vista, setVista] = useState<string | null>(null);
+  useEffect(() => {
+    if (!valor.trim()) return setVista(null);
+    try {
+      const t = valor.trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
+      const j = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
+      const cs: Array<{ tipo?: string }> = Array.isArray(j?.creativos) ? j.creativos : [];
+      const img = cs.filter((c) => String(c?.tipo ?? "").toLowerCase().startsWith("imag")).length;
+      const vid = cs.filter((c) => String(c?.tipo ?? "").toLowerCase().startsWith("vid")).length;
+      setVista(
+        cs.length
+          ? `✓ ${img} imagen(es) y ${vid} video(s)${j?.ficha ? " · ficha" : ""}${j?.bienvenida ? " · bienvenida" : ""}`
+          : "⚠ El JSON no trae «creativos»",
+      );
+    } catch {
+      setVista("⚠ Todavía no es un JSON válido");
+    }
+  }, [valor]);
+  const leerArchivo = async (f: File | undefined) => {
+    if (f) onCambio(await f.text());
+  };
+  return (
+    <div className="field">
+      <textarea
+        rows={10}
+        className="mono"
+        value={valor}
+        onChange={(e) => onCambio(e.target.value)}
+        placeholder='{"concepto": "...", "creativos": [{"tipo": "imagen", "angulo": "...", "prompt": "...", "copy": {...}}], "ficha": {...}, "bienvenida": "..."}'
+      />
+      <div className="row gap wrap">
+        <label className="btn ghost sm">
+          Cargar archivo .json / .txt
+          <input type="file" accept=".json,.txt,application/json,text/plain" hidden onChange={(e) => void leerArchivo(e.target.files?.[0])} />
+        </label>
+        {vista ? <span className="small">{vista}</span> : null}
+      </div>
+      <p className="campo-ayuda">
+        Mismo formato del plan de la IA: concepto, creativos (tipo, ángulo, estilo, prompt y copy), ficha, bienvenida, mensajePredefinido
+        y faltan. Las fotos se nombran Image1, Image2… en el orden del proyecto{fotos ? ` (este tiene ${fotos})` : ""} y la modelo va
+        después; si el JSON trae a la modelo como Image1 («la misma persona de Image1») se renumera sola.
+      </p>
+    </div>
+  );
+}
+
 function SelectorModeloVideo({ id, ajustes, valor, onCambio }: { id: string; ajustes: AjustesCreador; valor: string; onCambio: (m: string) => void }) {
   return (
     <select id={id} value={valor} onChange={(e) => onCambio(e.target.value)}>

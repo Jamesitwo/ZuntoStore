@@ -2557,7 +2557,7 @@ export function crearManejador({
       const c = creador.para(usuario, {
         llm: { base: config.LLM_BASE, modelo: config.LLM_MODELO, apiKey: config.LLM_API_KEY },
       });
-      const m = ruta.match(/^\/api\/creador\/proyectos\/([a-z0-9_]+)(?:\/(planear|generar|campana|activar|creativos|publicar))?$/i);
+      const m = ruta.match(/^\/api\/creador\/proyectos\/([a-z0-9_]+)(?:\/(planear|importar|generar|campana|activar|creativos|publicar))?$/i);
       const responder = async (fn) => {
         try {
           json(res, 200, { ok: true, ...(await fn()) });
@@ -2646,6 +2646,8 @@ export function crearManejador({
           const cuerpo = await leerCuerpo(req);
           if (!accion) return responder(() => ({ proyecto: c.editar(id, cuerpo ?? {}) }));
           if (accion === "planear") return responder(() => ({ proyecto: c.planear(id) }));
+          // plan pegado (JSON con el formato del plan): sin llamar a la IA
+          if (accion === "importar") return responder(() => c.importarPlan(id, cuerpo?.json ?? cuerpo?.texto ?? ""));
           if (accion === "creativos") {
             // con idear: la IA escribe el prompt y el copy (de uno nuevo o de uno existente: cid)
             if (cuerpo?.idear) {

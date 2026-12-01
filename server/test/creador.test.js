@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { crearCreadorCampanas, normalizarPlan, promptUsuario } from "../creadorCampanas.js";
+import { crearCreadorCampanas, importarPlanJSON, normalizarPlan, promptUsuario } from "../creadorCampanas.js";
 import { aUnidadesMeta, mensajeBienvenida } from "../metaCampanas.js";
 
 const espera = (cond, ms = 2000) =>
@@ -525,4 +525,35 @@ Ideal para:
   assert.equal(descripcionPobre(`${stain}\nContenido: 500 ml. Sabor menta.`), false);
   assert.equal(descripcionPobre(`${stain}\nTaladro de 21V con batería de 2000 mAh`), false);
   assert.equal(descripcionPobre(`${stain}\n• Potencia: 800\n• Velocidad: 3`), false);
+});
+
+test("plan pegado (JSON hecho fuera): mismo formato, modelo Image1 se renumera a la del Creador", () => {
+  const json = JSON.stringify({
+    concepto: "Todo el taller en un maletín",
+    creativos: [
+      { tipo: "imagen", angulo: "Todo esto por…", prompt: "flat lay del estuche de Image2, según Image2 e Image3", copy: { texto: "t", titulo: "Todo este kit", descripcion: "d" } },
+      { tipo: "imagen", angulo: "Sin cable", prompt: "La misma persona de Image1 ajusta la moto. Producto según Image3", copy: { texto: "t" } },
+      { tipo: "video", angulo: "Unboxing", prompt: "La misma persona de <<<Image1>>> abre el kit; según <<<Image2>>>, <<<Image3>>> y <<<Image4>>>", copy: { texto: "t" } },
+    ],
+    ficha: { descripcion: "Llave de impacto", modoUso: "1. Carga", caracteristicas: "• Tipo", contenido: "1 llave" },
+    bienvenida: "¡Hola!",
+    mensajePredefinido: "Quiero info",
+    faltan: ["Torque"],
+  });
+  const { plan, cantidades, avisos } = importarPlanJSON("```json\n" + json + "\n```", { fotos: 3, conModelo: true });
+  assert.deepEqual(cantidades, { imagenes: 2, videos: 1 });
+  assert.equal(plan.creativos.length, 3);
+  assert.equal(plan.creativos[0].prompt, "flat lay del estuche de Image1, según Image1 e Image2");
+  assert.equal(plan.creativos[1].prompt, "La misma persona de Image4 ajusta la moto. Producto según Image2");
+  assert.equal(plan.creativos[2].prompt, "La misma persona de <<<Image4>>> abre el kit; según <<<Image1>>>, <<<Image2>>> y <<<Image3>>>");
+  assert.equal(plan.ficha.descripcion, "Llave de impacto");
+  assert.equal(plan.bienvenida, "¡Hola!");
+  assert.match(avisos[0], /modelo era Image1/);
+  // sin modelo ni fotos suficientes: se avisa
+  const sinModelo = importarPlanJSON(json, { fotos: 2, conModelo: false });
+  assert.ok(sinModelo.avisos.some((a) => /no tiene foto de modelo/.test(a)));
+  assert.ok(sinModelo.avisos.some((a) => /nombran hasta Image3/.test(a)));
+  // JSON roto
+  assert.throws(() => importarPlanJSON("hola", { fotos: 1 }), /No es un JSON válido/);
+  assert.throws(() => importarPlanJSON('{"concepto":"x"}', { fotos: 1 }), /no trae «creativos»/);
 });

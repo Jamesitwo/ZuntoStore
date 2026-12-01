@@ -636,6 +636,56 @@ export function normalizarPlan(crudo, cantidades) {
   };
 }
 
+/**
+ * Plan pegado (JSON hecho fuera, p. ej. en un chat con Claude) -> el mismo
+ * plan que escribe la IA del Creador. Arregla las referencias de fotos: en el
+ * Creador las fotos del producto son Image1..ImageN y la modelo Image(N+1);
+ * si el JSON trae a la modelo como Image1 ("la misma persona de Image1") se
+ * renumera. -> { plan, avisos[] }
+ */
+export function importarPlanJSON(texto, { fotos = 0, conModelo = false } = {}) {
+  let crudo = texto;
+  if (typeof texto === "string") {
+    try {
+      crudo = jsonDeTexto(texto);
+    } catch {
+      crudo = null;
+    }
+    if (!crudo) throw new Error("No es un JSON válido: pega el objeto completo, desde la primera { hasta la última }");
+  }
+  if (!crudo || typeof crudo !== "object") throw new Error("No es un JSON válido");
+  const lista = Array.isArray(crudo.creativos) ? crudo.creativos : [];
+  if (!lista.length) throw new Error("El JSON no trae «creativos»");
+  const avisos = [];
+  const prompts = lista.map((c) => String(c?.prompt ?? ""));
+  const modeloPrimero = prompts.some((t) => /persona\s+de\s+(?:<<<)?\s*image\s*1\b/i.test(t));
+  let renumerar = null;
+  if (modeloPrimero && fotos > 0) {
+    renumerar = (t) =>
+      String(t ?? "").replace(/(image\s*)(\d+)/gi, (todo, pre, num) => {
+        const n = Number(num);
+        return `${pre}${n === 1 ? fotos + 1 : n - 1}`;
+      });
+    avisos.push(`En el JSON la modelo era Image1: se renumeró (fotos del producto Image1–Image${fotos}, modelo Image${fotos + 1}).`);
+  }
+  const creativos = lista.map((c) => ({ ...c, prompt: renumerar ? renumerar(c?.prompt) : c?.prompt }));
+  const maxRef = Math.max(0, ...creativos.flatMap((c) => [...String(c.prompt ?? "").matchAll(/image\s*(\d+)/gi)].map((m) => Number(m[1]))));
+  const disponibles = fotos + (conModelo ? 1 : 0);
+  if (maxRef > disponibles) {
+    avisos.push(
+      `Los prompts nombran hasta Image${maxRef} pero el proyecto tiene ${fotos} foto(s)${conModelo ? " + la modelo" : ""}: ` +
+        `esas referencias no se mandan a TopView. Agrega fotos o revisa los prompts.`,
+    );
+  }
+  if (modeloPrimero && !conModelo) avisos.push("El JSON usa a la modelo, pero el proyecto no tiene foto de modelo: activa «con modelo» o quítala de los prompts.");
+  const imagenes = creativos.filter((c) => String(c?.tipo ?? "").toLowerCase().startsWith("imag")).length;
+  const videos = creativos.filter((c) => String(c?.tipo ?? "").toLowerCase().startsWith("vid")).length;
+  const cantidades = { imagenes: Math.min(imagenes, MAX_IMAGENES), videos: Math.min(videos, MAX_VIDEOS) };
+  if (imagenes > MAX_IMAGENES || videos > MAX_VIDEOS) avisos.push(`Se tomaron máximo ${MAX_IMAGENES} imágenes y ${MAX_VIDEOS} videos.`);
+  const plan = normalizarPlan({ ...crudo, creativos }, cantidades);
+  return { plan, cantidades, avisos };
+}
+
 // ------------------------------------------------------------- el modulo
 
 /**
@@ -1329,6 +1379,28 @@ export function crearCreadorCampanas({ baseDir, credencialMeta, fetcher = global
           }
         })();
         return p;
+      },
+
+      /**
+       * Plan pegado por el usuario (JSON con el formato del plan): reemplaza
+       * los creativos, la ficha y la bienvenida sin llamar a la IA.
+       */
+      importarPlan(id, texto) {
+        const clave = `${slug}/${id}`;
+        if (ocupados.has(clave)) throw new Error("Este proyecto ya está trabajando: espera un momento");
+        const p = proyecto(id);
+        if (p.creativos?.some((c) => c.estado === "generando")) throw new Error("Hay creativos generándose: espera a que terminen");
+        if (p.campana?.estado === "creada" || p.campana?.estado === "activa" || p.campana?.estado === "creando") {
+          throw new Error("La campaña ya está en Meta: crea un proyecto nuevo para otras ideas");
+        }
+        const a = leerAjustes(slug);
+        const conModelo = Boolean(p.conPersonaje && modeloDe(a, p));
+        const { plan, cantidades, avisos } = importarPlanJSON(texto, { fotos: p.fotos?.length ?? 0, conModelo });
+        Object.assign(p, plan, { estado: "plan", ia: "JSON pegado", cantidades });
+        delete p.planeando;
+        delete p.errorPlan;
+        guardarP(slug, p);
+        return { proyecto: p, avisos };
       },
 
       /**
