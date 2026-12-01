@@ -9,16 +9,44 @@ const igual = (a, b) => String(a ?? "").trim().toLowerCase() === String(b ?? "")
 const mismosItems = (a = [], b = []) => a.length === b.length && a.every((x, i) => igual(x, b[i]));
 
 /**
+ * "Copa: Blanca; Tamaño: 150 cm" -> ["Blanca", "150 cm"] en el orden de los
+ * atributos del producto. null si no calzan con los atributos.
+ */
+function itemsDeNombre(nombre, atributos) {
+  const pares = String(nombre ?? "")
+    .split(";")
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .map((x) => {
+      const i = x.indexOf(":");
+      return i < 0 ? { attr: "", valor: x.trim() } : { attr: x.slice(0, i).trim(), valor: x.slice(i + 1).trim() };
+    });
+  if (!pares.length) return null;
+  if (!atributos.length || pares.every((p) => !p.attr)) return pares.map((p) => p.valor);
+  if (pares.length !== atributos.length) return null;
+  const items = atributos.map((a) => pares.find((p) => igual(p.attr, a))?.valor);
+  return items.every((x) => x !== undefined) ? items : null;
+}
+
+/**
  * producto: el de LucidSales (get-producto). variationId: el de la linea.
  * -> { id, items, nombre: "Copa: Blanca; Tamaño: 150 cm", idVarianteDropi, stock } | null
  */
-export function varianteDeProducto(producto, variationId) {
+export function varianteDeProducto(producto, variationId, nombreVariante = "") {
   const id = String(variationId ?? "").trim();
   if (!producto || !id) return null;
-  const mixta = (Array.isArray(producto.mixedvariantes) ? producto.mixedvariantes : []).find((m) => String(m?.sku ?? "") === id);
+  const mixtas = Array.isArray(producto.mixedvariantes) ? producto.mixedvariantes : [];
+  const atributos = (Array.isArray(producto.variantes) ? producto.variantes : []).map((v) => String(v?.nombre ?? "").trim());
+  let mixta = mixtas.find((m) => String(m?.sku ?? "") === id);
+  // si editaron el producto, LucidSales le cambia el sku a las combinaciones y
+  // el del pedido ya no esta: se busca por el nombre que trae el pedido
+  // ("Color: Verde" o "Copa: Blanca; Tamaño: 150 cm")
+  if (!mixta && nombreVariante) {
+    const items = itemsDeNombre(nombreVariante, atributos);
+    if (items) mixta = mixtas.find((m) => mismosItems(m?.items ?? [], items));
+  }
   if (!mixta) return null;
   const items = (Array.isArray(mixta.items) ? mixta.items : []).map((x) => String(x ?? "").trim());
-  const atributos = (Array.isArray(producto.variantes) ? producto.variantes : []).map((v) => String(v?.nombre ?? "").trim());
   const nombre = items.map((x, i) => (atributos[i] ? `${atributos[i]}: ${x}` : x)).join("; ");
   let enDropi = null;
   for (const b of Array.isArray(producto.bundleVariantes) ? producto.bundleVariantes : []) {

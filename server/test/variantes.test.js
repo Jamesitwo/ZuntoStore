@@ -37,3 +37,21 @@ test("variante sin vincular a Dropi y variante desconocida", () => {
   assert.equal(varianteDeProducto(PRODUCTO, "Y-zn02b2AkEM").idVarianteDropi, null);
   assert.equal(varianteDeProducto(PRODUCTO, "nada"), null);
 });
+
+test("sku viejo (editaron el producto): se busca por el nombre de la variante del pedido", () => {
+  const v = varianteDeProducto(PRODUCTO, "prsVbW5cqF7X", "Copa: Blanca; Tamaño: 150 cm");
+  assert.equal(v.idVarianteDropi, "1837487");
+  assert.deepEqual(v.items, ["Blanca", "150 cm"]);
+  // atributos en otro orden y espacios/mayusculas distintos
+  assert.equal(varianteDeProducto(PRODUCTO, "viejo", "tamaño: 90 cm ; copa: blanca").items[0], "Blanca");
+  // un solo atributo ("Color: Verde")
+  const p1 = {
+    variantes: [{ nombre: "Color" }],
+    mixedvariantes: [{ items: ["Verde"], sku: "nuevo1" }, { items: ["Negro"], sku: "nuevo2" }],
+    bundleVariantes: [{ variantes: [{ items: ["Verde"], idVarianteDropi: "55" }, { items: ["Negro"], idVarianteDropi: "56" }] }],
+  };
+  assert.equal(varianteDeProducto(p1, "prsVbW5cqF7X", "Color: Verde").idVarianteDropi, "55");
+  // nombre que no esta: sigue sin variante
+  assert.equal(varianteDeProducto(p1, "prsVbW5cqF7X", "Color: Rojo"), null);
+  assert.equal(varianteDeProducto(p1, "prsVbW5cqF7X", ""), null);
+});

@@ -95,8 +95,13 @@ export async function variantesParaDropi(cliente, resumen) {
     } catch (e) {
       return { ok: false, detalle: `no se pudo leer el producto ${x.id} en LucidSales (${e?.message ?? e})` };
     }
-    const v = varianteDeProducto(prod, x.variante.id);
-    if (!v) return { ok: false, detalle: `la variante ${x.variante.id} ya no existe en el producto` };
+    const v = varianteDeProducto(prod, x.variante.id, x.variante.nombre);
+    if (!v) {
+      return {
+        ok: false,
+        detalle: `la variante ${x.variante.nombre ? `«${x.variante.nombre}» (${x.variante.id})` : x.variante.id} ya no existe en el producto`,
+      };
+    }
     if (!v.idVarianteDropi) return { ok: false, detalle: `la variante «${v.nombre}» no está vinculada a una variación de Dropi` };
     // el nombre de esa variacion en Dropi ("BLANCO"): con el se elige en el formulario
     let nombreDropi = "";
