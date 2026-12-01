@@ -832,3 +832,9 @@ test("link de Dropi desde el nombre (como lo arma Dropi)", async () => {
   assert.equal(slugDropi("Difusor De Aromas Gato TX-5"), "difusor-de-aromas-gato-tx5");
   assert.equal(slugDropi("Bola voladora con luces de colores"), "bola-voladora-con-luces-de-colores");
 });
+
+test("La Apartada en Dropi es La Apartada Y La Frontera", () => {
+  assert.equal(coincideUbicacion("La Apartada Y La Frontera", variantesUbicacion("La Apartada"), "Córdoba"), true);
+  assert.equal(coincideUbicacion("La Apartada Y La Frontera", variantesUbicacion("Apartada"), "Córdoba"), true);
+  assert.equal(coincideUbicacion("Apartadó", variantesUbicacion("La Apartada"), "Córdoba"), false);
+});

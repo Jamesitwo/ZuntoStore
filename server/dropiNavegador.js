@@ -212,6 +212,8 @@ const EQUIVALENTES_UBICACION = [
   ["san jose de isnos", "isnos", "san jose isnos"],
   // La Cruzada (corregimiento de Remedios, Antioquia): en Dropi es "La Cruzada (remedios)"
   ["la cruzada remedios", "la cruzada", "cruzada", "cruzada remedios", "la cruzada de remedios"],
+  // La Apartada (Córdoba): en Dropi es "La Apartada Y La Frontera"
+  ["la apartada y la frontera", "la apartada", "apartada", "la apartada la frontera"],
 ];
 
 /** Todas las formas aceptadas para un nombre (normalizadas), la propia primero. */
