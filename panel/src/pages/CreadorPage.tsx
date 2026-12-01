@@ -643,9 +643,16 @@ function NuevoProyecto({ ajustes }: { ajustes: AjustesCreador }) {
         <button type="button" className="btn primary" disabled={enviando || !form.nombre || !form.precio || !fotos.length} onClick={() => void crear()}>
           {enviando ? "Creando…" : planJSON.trim() ? "Crear con el plan pegado" : "Crear y pedir el plan a la IA"}
         </button>
-        <span className="muted small">
-          Escribir el plan no gasta créditos de TopView. Generar estos creativos costará unos {costo.toFixed(1)} créditos.
-        </span>
+        {!form.nombre || !form.precio || !fotos.length ? (
+          <span className="small creador-falta">
+            Falta {[!form.nombre && "el nombre", !form.precio && "el precio", !fotos.length && "al menos una foto del producto"].filter(Boolean).join(", ")}{" "}
+            (arriba, en «1. El producto»).
+          </span>
+        ) : (
+          <span className="muted small">
+            Escribir el plan no gasta créditos de TopView. Generar estos creativos costará unos {costo.toFixed(1)} créditos.
+          </span>
+        )}
       </div>
     </div>
   );

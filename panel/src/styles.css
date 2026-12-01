@@ -5830,3 +5830,4 @@ tr.fila-tienda-nueva > td:first-child { box-shadow: inset 3px 0 0 #cbb596; }
 .creador-json { margin: 12px 0; }
 .creador-json > summary { cursor: pointer; font-weight: 600; }
 .creador-json > .field { margin-top: 8px; }
+.creador-falta { color: var(--warn, #b45309); font-weight: 600; }
