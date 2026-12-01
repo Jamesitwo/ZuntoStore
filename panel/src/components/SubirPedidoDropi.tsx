@@ -107,8 +107,8 @@ function VeredictoAutomatico({ id, recarga }: { id: number | string; recarga: nu
   };
   const reintentar = async () => {
     try {
-      await backend("/api/subida/reintentar", { method: "POST", body: { id: String(id) } });
-      toast.info("Se volverá a intentar en la próxima vuelta de la subida automática");
+      const r: any = await backend("/api/subida/reintentar", { method: "POST", body: { id: String(id) } });
+      toast.info(r?.ahora ? "Se está subiendo ya: en un momento verás el resultado aquí" : "Se volverá a intentar en la próxima vuelta de la subida automática");
       setOtra((x) => x + 1);
     } catch (e) {
       toast.error(errMsg(e));

@@ -549,7 +549,13 @@ export function SubidaDropi() {
         method: "POST",
         body: id ? { id } : { todos: true },
       });
-      toast.info(id ? `Pedido ${id}: se volverá a intentar en la próxima vuelta` : `${r?.rearmados ?? 0} pedido(s) se volverán a intentar`);
+      toast.info(
+        id
+          ? r?.ahora
+            ? `Pedido ${id}: se está subiendo ya`
+            : `Pedido ${id}: se volverá a intentar en la próxima vuelta`
+          : `${r?.rearmados ?? 0} pedido(s) se volverán a intentar`,
+      );
       refrescar();
     } catch (e) {
       const m = errMsg(e);

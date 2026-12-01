@@ -727,6 +727,25 @@ export function crearSubidaAutomatica({
   /** modo "horas": el setTimeout de la proxima ronda */
   let timerHora = null;
   let corriendo = false;
+  /**
+   * Pedidos que se piden subir YA (Reintentar de un agotado): se suben en una
+   * vuelta solo con ellos, sin esperar la siguiente ronda. Si hay una vuelta
+   * en curso, al terminar.
+   */
+  const prioritarios = new Set();
+  let inmediataProgramada = false;
+  function subirYa(ids) {
+    for (const x of ids ?? []) if (x) prioritarios.add(String(x));
+    if (!prioritarios.size || corriendo || inmediataProgramada) return;
+    inmediataProgramada = true;
+    // un momento de espera: «Reintentar» de un producto manda sus pedidos uno
+    // por uno y asi van todos en la misma vuelta
+    setTimeout(() => {
+      inmediataProgramada = false;
+      if (corriendo || !prioritarios.size) return; // la vuelta en curso la relanza al terminar
+      tick({ forzar: true, soloIds: [...prioritarios] }).catch((e) => log.warn?.("[subida] subida inmediata:", e?.message ?? e));
+    }, 1500).unref?.();
+  }
   /** Parada pedida desde el panel: la vuelta termina el pedido actual y no sigue. */
   let parar = false;
   /** Hay una ronda a hora fija en marcha (tambien en la pausa entre vueltas). */
@@ -1071,6 +1090,10 @@ export function crearSubidaAutomatica({
     if (corriendo) return { ok: true, saltado: "en curso" };
     corriendo = true;
     vueltaDesde = new Date().toISOString();
+    // una vuelta normal mira todos; una inmediata, solo los suyos. Los que se
+    // pidan durante la vuelta quedan para la inmediata de despues.
+    const soloIds = Array.isArray(opciones.soloIds) && opciones.soloIds.length ? new Set(opciones.soloIds.map(String)) : null;
+    for (const x of soloIds ?? [...prioritarios]) prioritarios.delete(x);
 
     try {
       // Tiendas que revisar: las de la config de subida; si no, las del reparto
@@ -1114,6 +1137,11 @@ export function crearSubidaAutomatica({
             pedidos.push(x);
           }
           if (lote.length < POR_PAGINA) break; // no hay mas
+        }
+        if (soloIds) {
+          const elegidos = pedidos.filter((x) => soloIds.has(String(x?.id ?? x?.idPedido ?? "")));
+          pedidos.length = 0;
+          pedidos.push(...elegidos);
         }
         // cuantos de esta tienda siguen esperando (para el aviso de sesion)
         const esperando = pedidos.filter((x) => {
@@ -1871,6 +1899,8 @@ export function crearSubidaAutomatica({
       corriendo = false;
       vueltaDesde = null;
       if (!enRonda) parar = false;
+      // reintentos inmediatos que llegaron mientras corria esta vuelta
+      if (prioritarios.size) subirYa([]);
     }
   }
 
@@ -2260,6 +2290,11 @@ export function crearSubidaAutomatica({
       if (REARMABLES.has(accion) || accion === "esperando-direccion") {
         delete c.procesados[clave];
         if (!guardar(c)) throw new ErrorApi(500, "No se pudo guardar el reintento");
+        // agotado: el proveedor ya repuso -> se sube ya, sin esperar la ronda
+        if (accion === "sin-stock") {
+          subirYa([clave]);
+          return { ok: true, id: clave, ahora: true };
+        }
         return { ok: true, id: clave };
       }
       if (confirmarNoCreado !== true) {

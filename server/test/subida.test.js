@@ -1862,3 +1862,34 @@ test("dirección inválida: si el cliente responde que prefiere la oficina de In
   assert.equal(subidos.length, 0);
   fs.rmSync(ruta, { force: true });
 });
+
+test("reintentar un agotado lo sube ya (vuelta solo con el), sin esperar la ronda", async () => {
+  let hayStock = false;
+  let llamadas = 0;
+  const { s, ruta, subidos } = armar({
+    pedidos: [
+      { id: 1, EstadoPedido: 0, completo: COMPLETO },
+      { id: 2, EstadoPedido: 0, completo: { ...COMPLETO, id: 2 } },
+    ],
+    respuestaDropi: () =>
+      llamadas++ === 0 && !hayStock
+        ? { ok: false, creado: false, sinStock: true, detalle: "agotado" }
+        : { ok: false, creado: false, detalle: "error" },
+  });
+  s.configurar({ automatico: true, dryRun: false, maxIntentos: 5 });
+  await s.tick({ forzar: true });
+  const agotado = ["1", "2"].find((k) => s.estadoPedido(k)?.accion === "sin-stock");
+  assert.ok(agotado, "uno queda agotado");
+  const otro = agotado === "1" ? "2" : "1";
+  const antesOtro = s.estadoPedido(otro).intentos;
+  hayStock = true;
+  const n = subidos.length;
+  assert.deepEqual(s.rearmar(agotado), { ok: true, id: agotado, ahora: true });
+  // la vuelta inmediata sale sola (no se llama tick a mano)
+  for (let i = 0; i < 60 && subidos.length === n; i++) await new Promise((r) => setTimeout(r, 50));
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(subidos.length, n + 1, "se intento subir solo el agotado");
+  assert.notEqual(s.estadoPedido(agotado).accion, "sin-stock");
+  assert.equal(s.estadoPedido(otro).intentos, antesOtro, "el otro pedido no se toco");
+  fs.rmSync(ruta, { force: true });
+});

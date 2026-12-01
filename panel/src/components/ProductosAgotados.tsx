@@ -46,7 +46,7 @@ export function ProductosAgotados({ compacto = false }: { compacto?: boolean }) 
     setOcupado(g.clave);
     try {
       for (const p of g.pedidos) await backend("/api/subida/reintentar", { method: "POST", body: { id: String(p.id) } });
-      toast.success(`${g.pedidos.length} pedido(s) se vuelven a intentar en la próxima vuelta de la subida`);
+      toast.success(`${g.pedidos.length} pedido(s) se están subiendo ya (no esperan la siguiente ronda)`);
       cargar();
     } catch (e) {
       toast.error(errMsg(e));
