@@ -153,6 +153,9 @@ export function parsearDireccion(direccion) {
 
 function parsearDesdeElInicio(original) {
   const direccion = String(original ?? "")
+    // letra del cruce escrita despues del guion: "42-G17" = 42G-17
+    //   (no si ese numero ya es una placa: "10-20 - T3" es torre 3)
+    .replace(/(?<![-\d]\s*)(\d{1,3})\s*-\s*([a-zA-Z])\s*(\d{1,3})\b/g, "$1$2-$3")
     // "78Asur" = 78A Sur ("4 Oeste" no es la letra O + "este")
     .replace(/(\d\s*[a-zA-Z]??)(oeste|norte|sur|este)\b/gi, "$1 $2")
     // letra del cruce pegada a la placa tambien despues de "No"/"número":

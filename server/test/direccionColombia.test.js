@@ -510,3 +510,11 @@ test("«Trasversal» (sin n) y otras formas mal escritas = Transversal", () => {
   for (const w of ["Trasv", "Transbersal", "Trasnversal"]) assert.equal(tipoViaCanonico(w), "Transversal");
   assert.equal(validarDireccion("Trasversal 23 bis 44a 14 sur").ok, true);
 });
+
+test("letra del cruce después del guion: «carrera 91B 42-G17» = Cra 91B # 42G-17", () => {
+  assert.equal(parsearDireccion("carrera 91B 42-G17").normalizada, "Cra 91B # 42G-17");
+  assert.equal(parsearDireccion("Calle 5 # 10-B20").normalizada, "Calle 5 # 10B-20");
+  assert.equal(validarDireccion("carrera 91B 42-G17").ok, true);
+  // una torre despues de la placa no se toca
+  assert.match(parsearDireccion("Calle 5 # 10-20 - T3 apto 201").normalizada, /^Calle 5 # 10-20\b/);
+});
