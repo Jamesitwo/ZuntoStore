@@ -5838,3 +5838,4 @@ tr.fila-tienda-nueva > td:first-child { box-shadow: inset 3px 0 0 #cbb596; }
 .creador-revision li.error { color: #b91c1c; font-weight: 600; }
 .creador-revision li.aviso { color: #92400e; }
 .creador-revision-ok { color: #15803d; margin: 6px 0; }
+.creador-logo { width: 72px; height: 72px; object-fit: contain; background: repeating-conic-gradient(#eee 0 25%, #fff 0 50%) 0 0/12px 12px; border-radius: 6px; }

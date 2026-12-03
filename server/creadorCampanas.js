@@ -14,6 +14,7 @@
 //   <ANUNCIOS_DIR>/creador/<slug>/proyectos/<id>.json
 import { promptBienestar } from "./promptDiaUno.js";
 import { revisarCreativo } from "./revisarCreativos.js";
+import { sobreponerPiezas } from "./sobreponer.js";
 import fs from "node:fs";
 import path from "node:path";
 import { slugDe } from "./anunciosTenant.js";
@@ -723,7 +724,7 @@ export function importarPlanJSON(texto, { fotos = 0, conModelo = false } = {}) {
 /** Que IA escribe el plan: Claude si hay llave (salvo que elijan la de Zunto). */
 const iaDe = (a) => (a.iaProveedor === "zunto" ? "zunto" : a.claudeKey ? "claude" : a.iaProveedor === "claude" ? "claude" : "zunto");
 
-export function crearCreadorCampanas({ baseDir, credencialMeta, fetcher = globalThis.fetch, cadaMs = 15000, log = console, esperaVideoMs = 5000 }) {
+export function crearCreadorCampanas({ baseDir, credencialMeta, fetcher = globalThis.fetch, cadaMs = 15000, log = console, esperaVideoMs = 5000, publicar = null }) {
   const raiz = path.join(baseDir, "creador");
   const dirDe = (slug) => path.join(raiz, slug);
   const rutaAjustes = (slug) => path.join(dirDe(slug), "ajustes.json");
@@ -935,6 +936,30 @@ export function crearCreadorCampanas({ baseDir, credencialMeta, fetcher = global
     return { producto: ids.slice(0, p.fotos.length), todas: ids };
   }
 
+  /**
+   * Imagen de TopView -> la misma con logo, sello de precio y leyenda puestos
+   * por codigo (segunda tienda, si esta activo en Ajustes). -> url | null
+   */
+  const logos = new Map();
+  async function conPiezas(slug, p, url) {
+    if (!publicar) return null;
+    const a = leerAjustes(slug);
+    const sp = sobrepuestoDe(a, p);
+    if (!sp.logo && !sp.precio && !sp.leyenda) return null;
+    const { bytes } = await bajar(url);
+    let logo = null;
+    if (sp.logo) {
+      if (!logos.has(a.logoSegunda)) logos.set(a.logoSegunda, (await bajar(a.logoSegunda)).bytes);
+      logo = logos.get(a.logoSegunda);
+    }
+    const jpg = await sobreponerPiezas(bytes, {
+      logo,
+      precio: sp.precio && Number(p.producto?.precio) > 0 ? precioTexto(p.producto.precio) : null,
+      leyenda: sp.leyenda ? LEYENDA_SUPLEMENTO : null,
+    });
+    return publicar(jpg, "jpg");
+  }
+
   // ------------------------------------------------ consulta en segundo plano
 
   async function revisarTareas() {
@@ -971,6 +996,17 @@ export function crearCreadorCampanas({ baseDir, credencialMeta, fetcher = global
               c.estado = "listo";
               c.resultado = { url: r.url, portada: r.portada, creditos: r.creditos, listo: ahora() };
               delete c.error;
+              c.errorSobrepuesto = undefined;
+              // logo, precio y leyenda exactos encima (la IA los deforma)
+              if (c.tipo === "imagen") {
+                try {
+                  const hecho = await conPiezas(slug, p, r.url);
+                  if (hecho) c.resultado = { ...c.resultado, url: hecho, original: r.url, sobrepuesto: true };
+                } catch (e) {
+                  c.errorSobrepuesto = e?.message ?? String(e);
+                  log.warn?.("[creador] no se pudo sobreponer logo/precio/leyenda:", e?.message ?? e);
+                }
+              }
               cambio = true;
             } else if (r.estado === "fallo") {
               c.estado = "fallo";
@@ -1187,6 +1223,8 @@ export function crearCreadorCampanas({ baseDir, credencialMeta, fetcher = global
           presupuesto: Number(a.presupuesto) || PRESUPUESTO_DEFECTO,
           fotoModelo: a.fotoModelo ?? "",
           fotoModeloSegunda: a.fotoModeloSegunda ?? "",
+          logoSegunda: a.logoSegunda ?? "",
+          sobreponerSegunda: a.sobreponerSegunda !== false,
           marca: a.marca || "ZUNTO",
           contraEntrega: Boolean(a.contraEntrega),
           meta: { conectada: Boolean(c?.token), cuentas: c?.cuentas ?? [] },
@@ -1220,6 +1258,8 @@ export function crearCreadorCampanas({ baseDir, credencialMeta, fetcher = global
           mcps.delete(slug);
         }
         if (cambios.topviewModo === "api" || cambios.topviewModo === "cuenta") a.topviewModo = cambios.topviewModo;
+        if (cambios.logoSegunda !== undefined) a.logoSegunda = /^https:\/\//.test(String(cambios.logoSegunda)) ? String(cambios.logoSegunda).slice(0, 500) : "";
+        if (typeof cambios.sobreponerSegunda === "boolean") a.sobreponerSegunda = cambios.sobreponerSegunda;
         for (const k of ["cuentaId", "paginaId", "paginaNombre", "fotoModelo", "fotoModeloSegunda", "marca"]) {
           if (typeof cambios[k] === "string") a[k] = cambios[k].trim().slice(0, 500);
         }

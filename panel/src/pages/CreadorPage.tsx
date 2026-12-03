@@ -677,6 +677,8 @@ function AjustesPanel({ ajustes, onCambio }: { ajustes: AjustesCreador; onCambio
   const [marca, setMarca] = useState(ajustes.marca);
   const [fotoModelo, setFotoModelo] = useState(ajustes.fotoModelo);
   const [fotoModeloSegunda, setFotoModeloSegunda] = useState(ajustes.fotoModeloSegunda ?? "");
+  const [logoSegunda, setLogoSegunda] = useState(ajustes.logoSegunda ?? "");
+  const [sobreponerSegunda, setSobreponerSegunda] = useState(ajustes.sobreponerSegunda !== false);
   const [contraEntrega, setContraEntrega] = useState(ajustes.contraEntrega);
   const [modeloVideoDef, setModeloVideoDef] = useState(ajustes.modelos.video);
   const [marcaSegunda, setMarcaSegunda] = useState(ajustes.marcaSegunda ?? "");
@@ -710,6 +712,8 @@ function AjustesPanel({ ajustes, onCambio }: { ajustes: AjustesCreador; onCambio
         marca,
         fotoModelo,
         fotoModeloSegunda,
+        logoSegunda,
+        sobreponerSegunda,
         contraEntrega,
         modeloVideo: modeloVideoDef,
         marcaSegunda,
@@ -1070,6 +1074,31 @@ function AjustesPanel({ ajustes, onCambio }: { ajustes: AjustesCreador; onCambio
             </button>
           ) : null}
         </div>
+      </div>
+
+      <div className="card">
+        <h3 className="card-title">Logo, precio y leyenda exactos · {ajustes.marcaSegunda || ajustes.marcaSegundaDefecto}</h3>
+        <p className="muted small">
+          La IA de imagen deforma los logos y las letras pequeñas. Con esto activo, la IA deja libres la esquina de arriba a la izquierda,
+          la de abajo a la derecha y la franja de abajo, y Zunto pone encima de cada imagen tu logo real, el sello del precio y la leyenda
+          del suplemento, exactos. Los videos y los copys no cambian.
+        </p>
+        <label className="check-linea">
+          <input type="checkbox" checked={sobreponerSegunda} onChange={(e) => setSobreponerSegunda(e.target.checked)} />
+          Poner logo, precio y leyenda con el sistema (recomendado)
+        </label>
+        <div className="row gap creador-modelo" style={{ marginTop: 8 }}>
+          {logoSegunda ? <img src={logoSegunda} alt="Logo" className="creador-logo" /> : <div className="creador-modelo-vacia">Sin logo</div>}
+          <SubirMedia texto={logoSegunda ? "Cambiar logo" : "⬆ Subir logo (PNG)"} multiple={false} onSubido={(u) => u[0] && setLogoSegunda(u[0])} />
+          {logoSegunda ? (
+            <button type="button" className="btn ghost" onClick={() => setLogoSegunda("")}>
+              Quitar
+            </button>
+          ) : null}
+        </div>
+        <p className="campo-ayuda">
+          Mejor un PNG con fondo transparente. Sin logo, el sistema pone solo el precio y la leyenda, y el logo lo sigue dibujando la IA.
+        </p>
       </div>
 
       <ErrorBanner error={error} />
@@ -2094,6 +2123,14 @@ function TarjetaCreativo({
         </ul>
       ) : c.prompt && c.estado !== "listo" ? (
         <p className="creador-revision-ok small">✓ Revisión automática sin problemas</p>
+      ) : null}
+      {c.resultado?.sobrepuesto && c.resultado.original ? (
+        <p className="small muted">
+          Con logo, precio y leyenda puestos por el sistema ·{" "}
+          <a href={c.resultado.original} target="_blank" rel="noreferrer">
+            ver la original de TopView
+          </a>
+        </p>
       ) : null}
       {c.errorSobrepuesto ? <p className="small creador-falta">⚠ No se pudo poner el logo/precio/leyenda: {c.errorSobrepuesto}</p> : null}
       {c.estilo || c.porque ? (

@@ -128,6 +128,10 @@ export interface AjustesCreador {
   fotoModelo: string;
   /** modelo de la segunda tienda (Día Uno) */
   fotoModeloSegunda?: string;
+  /** logo PNG de la segunda tienda: se pone por codigo sobre las imagenes */
+  logoSegunda?: string;
+  /** poner logo, sello de precio y leyenda por codigo (por defecto si) */
+  sobreponerSegunda?: boolean;
   marca: string;
   contraEntrega: boolean;
   meta: { conectada: boolean; cuentas: Array<{ id: string; nombre: string; moneda: string; activa: boolean }> };

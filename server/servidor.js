@@ -2565,6 +2565,8 @@ export function crearManejador({
 
     // ---- Creador de campanas IA (/api/creador/...) ----
     if (ruta.startsWith("/api/creador/")) {
+      // dominio publico para las imagenes con el logo sobrepuesto
+      archivos?.recordarOrigen?.(req);
       autorizar(req);
       if (!creador) throw new ErrorApi(503, "El creador de campañas no está montado en este servidor");
       const usuario = usuarioDe(req);

@@ -142,7 +142,28 @@ export function crearArchivosPublicos({ dir, maxBytes = MAX_BYTES } = {}) {
     return out;
   }
 
-  return { subir, manejar, convertirImagenes };
+  /**
+   * Guarda bytes generados por el servidor (p. ej. una imagen con el logo
+   * sobrepuesto) como archivo publico. -> url absoluta (con el dominio de la
+   * ultima peticion del panel; sin ella, la ruta /archivos/...).
+   */
+  let origen = "";
+  function recordarOrigen(req) {
+    const host = String(req.headers["x-forwarded-host"] ?? req.headers.host ?? "").split(",")[0].trim();
+    if (!host) return;
+    const proto = String(req.headers["x-forwarded-proto"] ?? "").split(",")[0].trim() || (/^(localhost|127\.)/.test(host) ? "http" : "https");
+    origen = `${proto}://${host}`;
+  }
+  function guardarBytes(bytes, ext = "jpg") {
+    if (!TIPO_DE_EXT[ext]) throw new Error(`tipo no admitido: ${ext}`);
+    const nombre = `${crypto.randomBytes(16).toString("hex")}.${ext}`;
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, nombre), bytes);
+    const base = origen || (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : "");
+    return `${base}/archivos/${nombre}`;
+  }
+
+  return { subir, manejar, convertirImagenes, recordarOrigen, guardarBytes };
 }
 
 /** Formato real de una imagen por sus primeros bytes (no por la extension). */

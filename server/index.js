@@ -66,13 +66,15 @@ const anuncios = crearRegistroAnuncios({
   lucid: null,
 });
 // creador de campanas IA: TopView + Meta, por usuario (usa su token de Anuncios)
+// archivos publicos subidos desde el panel (imagenes, videos... del bot)
+const archivos = crearArchivosPublicos({ dir: config.ARCHIVOS_DIR });
 const creador = crearCreadorCampanas({
   baseDir: config.ANUNCIOS_DIR,
   credencialMeta: (usuario) => anuncios.credencial(usuario),
+  // imagenes con logo/precio/leyenda puestos por codigo (enlace publico)
+  publicar: (bytes, ext) => archivos.guardarBytes(bytes, ext),
 });
 creador.arrancar();
-// archivos publicos subidos desde el panel (imagenes, videos... del bot)
-const archivos = crearArchivosPublicos({ dir: config.ARCHIVOS_DIR });
 // el panel (build de Vite) en el mismo servicio, si PANEL_DIR lo trae
 const panel = crearPanelEstatico({
   dir: config.PANEL_DIR,
