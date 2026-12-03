@@ -465,3 +465,8 @@ test("esquina separada con coma: «Calle 8A, Carrera 12, Casa 77» -> dos candid
   // la segunda parte tiene que ser una via (no una manzana o un barrio)
   assert.deepEqual(candidatosNumeroPegado("Calle 8A, Manzana 12, Casa 77"), []);
 });
+
+test("esquina sin separador: «Carrera 19A calle 10 casa 2» -> dos candidatos para el mapa", () => {
+  assert.deepEqual(candidatosNumeroPegado("Carrera 19A calle 10 casa 2"), ["Cra 19A # 10-2", "Calle 10 # 19A-2"]);
+  assert.deepEqual(candidatosNumeroPegado("Calle 8A Manzana 12 Casa 77"), []);
+});
