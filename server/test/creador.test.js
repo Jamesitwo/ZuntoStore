@@ -396,7 +396,17 @@ test("segunda tienda (bienestar y suplementos): marca propia y reglas de Meta e 
   assert.match(promptSistema({ ...marcaDe({ identidadSegunda: "Paleta: verde" }, { tienda: "nueva" }) }), /Paleta: verde/);
   assert.equal(marcaDe({ marcaSegunda: "Dia Uno Wellness" }, { tienda: "nueva" }).marca, "Dia Uno Wellness");
   const b = promptSistema({ marca: "DÍA UNO", rubro: "bienestar" });
-  assert.match(b, /director creativo de DÍA UNO, una tienda online colombiana de bienestar y suplementos/);
+  assert.match(b, /director creativo de DÍA UNO, tienda online colombiana de bienestar y suplementos/);
+  // v4.2: capas, persuasion, presupuesto de texto y auditoria; sin citas de salud de la etiqueta ni carruseles
+  assert.match(b, /CUATRO CAPAS[\s\S]*ESPINA OBLIGATORIA[\s\S]*PRESUPUESTO DE TEXTO[\s\S]*AUDITORÍA/);
+  assert.match(b, /citarlas es afirmarlas/);
+  assert.match(b, /nada de carruseles/);
+  assert.doesNotMatch(b, /La etiqueta dice: '/);
+  assert.doesNotMatch(b, /regla 0/i, "sin piezas sobrepuestas no hay regla 0");
+  const sp = promptSistema({ marca: "DÍA UNO", rubro: "bienestar", sobrepuesto: { logo: true, precio: true, leyenda: true } });
+  assert.match(sp, /0\. PIEZAS QUE PONE DÍA UNO SOBRE LAS IMÁGENES/);
+  assert.match(sp, /el logo, el sello del precio y la leyenda legal se agregan/);
+  assert.match(sp, /deja libres, sin texto/);
   assert.match(b, /previene, alivia, trata ni cura/);
   assert.match(b, /¿Sufres de…\?/);
   assert.ok(b.includes(LEYENDA_SUPLEMENTO));

@@ -12,6 +12,7 @@
 // Cada usuario del panel tiene lo suyo (como en Anuncios):
 //   <ANUNCIOS_DIR>/creador/<slug>/ajustes.json      TopView, cuenta, pagina (cifrado)
 //   <ANUNCIOS_DIR>/creador/<slug>/proyectos/<id>.json
+import { promptBienestar } from "./promptDiaUno.js";
 import fs from "node:fs";
 import path from "node:path";
 import { slugDe } from "./anunciosTenant.js";
@@ -47,18 +48,18 @@ Reglas:
   }${
     bien
       ? `
-4. Suplementos (INVIMA y Meta): nada de prevenir, aliviar, tratar o curar; sin plazos ni cifras de resultados; para qué sirve solo con declaraciones de función aceptadas del nutriente que contiene ("El magnesio contribuye a disminuir el cansancio y la fatiga"). La descripción y la bienvenida terminan con: "${LEYENDA_SUPLEMENTO}"`
+4. Suplementos (INVIMA y Meta): nada de prevenir, aliviar, tratar o curar; sin plazos ni cifras de resultados; nada de afirmaciones de salud de la etiqueta en inglés o entre comillas ("Immune Support", "Liver Support"…). Para qué sirve, solo con declaraciones de función aceptadas del nutriente que contiene ("El magnesio contribuye a disminuir el cansancio y la fatiga"). Si no hay declaración, informa con datos concretos: contenido e ingredientes visibles, porción, formato, modo de uso y practicidad, con un gancho (no la ficha técnica seca: "Un vaso de agua, un gotero y listo"). La descripción y la bienvenida terminan con: "${LEYENDA_SUPLEMENTO}"`
       : ""
   }
 
 Campos:
 - "nombre": nombre comercial corto y claro para el catálogo (máx. 60 caracteres, sin la palabra "Dropi", sin códigos raros; conserva marca y modelo si son parte del producto).
-- "descripcion": 2–4 frases: qué es, para quién, beneficios reales y qué incluye.
+- "descripcion": 2–4 frases${bien ? " con gancho: qué es, para quién, qué contiene y qué incluye (para qué sirve solo con declaraciones de función; si no, datos de contenido y formato)" : ": qué es, para quién, beneficios reales y qué incluye"}.
 - "modoUso": pasos numerados cortos${bien ? " (dosis solo si la etiqueta o la descripción la dicen; si no, \"Según indicaciones de la etiqueta\" + advertencias de uso)" : " + recomendaciones de seguridad o cuidado si aplican"}.
-- "caracteristicas": líneas "• Campo: valor" solo con datos confirmados.
+- "caracteristicas": líneas "• Campo: valor" solo con datos confirmados${bien ? " (incluye ingredientes o componentes visibles)" : ""}.
 - "contenido": qué trae la caja ("1 X + 2 Y"; "Z no incluido" si aplica).
 - "bienvenida": mensaje de WhatsApp para quien pregunta por el producto: saludo de ${marca} con un emoji del producto, 3 puntos fuertes con ✅, 📦 qué incluye, 💰 precio (formato $199.900), 🚚 envío gratis${contraEntrega ? ", 💳 pago contra entrega" : ""} y una pregunta abierta al final. Máx. 90 palabras.
-- "faltan": lista de datos que harían falta (sin inventarlos).
+- "faltan": lista de datos que harían falta (sin inventarlos)${bien ? '; en suplementos considera: declaraciones de la etiqueta, modo de uso y dosis, porciones o días que rinde, registro INVIMA' : ""}.
 
 JSON: {"nombre":"","descripcion":"","modoUso":"","caracteristicas":"","contenido":"","bienvenida":"","faltan":[]}`;
 }
@@ -110,6 +111,16 @@ export function marcaDe(a = {}, p = {}) {
         identidad: String(a.identidadSegunda || "").trim() || IDENTIDAD_SEGUNDA_DEFECTO,
       }
     : { marca: a.marca || "ZUNTO", rubro: "general" };
+}
+
+/**
+ * Piezas que Zunto pone por codigo sobre las imagenes de la segunda tienda
+ * (logo de Ajustes, sello del precio, leyenda legal): la IA de imagen las
+ * deforma. Activo por defecto; se apaga en Ajustes.
+ */
+export function sobrepuestoDe(a = {}, p = {}) {
+  if (p.tienda !== "nueva" || a.sobreponerSegunda === false) return {};
+  return { logo: Boolean(a.logoSegunda), precio: true, leyenda: true };
 }
 
 /** Modelo de video valido (uno de la lista); si no, el de por defecto (Seedance). */
@@ -254,9 +265,22 @@ ${identidad}
  * fidelidad del producto, Meta) y LIBERTAD CREATIVA para todo lo demas.
  * rubro "bienestar" (segunda tienda): reglas de suplementos de Meta e INVIMA.
  */
-export function promptSistema({ marca = "ZUNTO", contraEntrega = false, creatividad = "equilibrada", textosVideo = false, rubro = "general", identidad = "" } = {}) {
+export function promptSistema({ marca = "ZUNTO", contraEntrega = false, creatividad = "equilibrada", textosVideo = false, rubro = "general", identidad = "", sobrepuesto = {} } = {}) {
   // los modelos de video deforman las letras: por defecto, videos sin texto
   const sinTextoVideo = !textosVideo;
+  // bienestar y suplementos: su propio prompt (v4.2 de Dia Uno)
+  if (rubro === "bienestar") {
+    return promptBienestar({
+      marca,
+      contraEntrega,
+      nivel: CREATIVIDAD[creatividad] ?? CREATIVIDAD.equilibrada,
+      sinTextoVideo,
+      identidad: identidad || IDENTIDAD_SEGUNDA_DEFECTO,
+      leyenda: LEYENDA_SUPLEMENTO,
+      declaraciones: DECLARACIONES_NUTRIENTES,
+      sobrepuesto,
+    });
+  }
   const bien = rubro === "bienestar" ? bloqueBienestar(marca, sinTextoVideo, identidad || IDENTIDAD_SEGUNDA_DEFECTO) : null;
   return `Eres el director creativo de ${marca}, una tienda online colombiana${bien ? " de bienestar y suplementos" : ""} que vende por Meta Ads con destino WhatsApp.
 Actúas como un diseñador y estratega creativo de verdad: piensas en quién compra, por qué lo compra y qué lo haría detenerse a mirar en el feed. Escribes en español colombiano. Devuelves SOLO un JSON.
@@ -1346,6 +1370,7 @@ export function crearCreadorCampanas({ baseDir, credencialMeta, fetcher = global
               contraEntrega: Boolean(a.contraEntrega),
               creatividad: p.creatividad,
               textosVideo: p.textosVideo === true,
+              sobrepuesto: sobrepuestoDe(a, p),
             });
             const usuarioIA = promptUsuario(p, { conPersonaje, recientes: estilosRecientes() });
             const crudo = conClaude
@@ -1469,6 +1494,7 @@ export function crearCreadorCampanas({ baseDir, credencialMeta, fetcher = global
               contraEntrega: Boolean(a.contraEntrega),
               creatividad: p.creatividad,
               textosVideo: p.textosVideo === true,
+              sobrepuesto: sobrepuestoDe(a, p),
             });
             const otros = p.creativos
               .filter((x) => x.id !== cid && (x.prompt || x.angulo))
