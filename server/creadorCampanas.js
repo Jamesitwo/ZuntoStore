@@ -13,6 +13,7 @@
 //   <ANUNCIOS_DIR>/creador/<slug>/ajustes.json      TopView, cuenta, pagina (cifrado)
 //   <ANUNCIOS_DIR>/creador/<slug>/proyectos/<id>.json
 import { promptBienestar } from "./promptDiaUno.js";
+import { revisarCreativo } from "./revisarCreativos.js";
 import fs from "node:fs";
 import path from "node:path";
 import { slugDe } from "./anunciosTenant.js";
@@ -756,6 +757,26 @@ export function crearCreadorCampanas({ baseDir, credencialMeta, fetcher = global
 
   function guardarP(slug, p) {
     p.actualizado = ahora();
+    // revision automatica de cada creativo (Meta/INVIMA, precio, texto en pantalla)
+    try {
+      const a = leerAjustes(slug);
+      const mk = marcaDe(a, p);
+      const o = {
+        precio: Number(p.producto?.precio) || 0,
+        marca: mk.marca,
+        rubro: mk.rubro,
+        leyenda: mk.rubro === "bienestar" ? LEYENDA_SUPLEMENTO : "",
+        textosVideo: p.textosVideo === true,
+        sobrepuesto: sobrepuestoDe(a, p),
+      };
+      for (const c of p.creativos ?? []) {
+        const r = c.prompt ? revisarCreativo(c, o) : [];
+        if (r.length) c.revision = r;
+        else delete c.revision;
+      }
+    } catch (e) {
+      log.warn?.("[creador] revision de creativos:", e?.message ?? e);
+    }
     fs.mkdirSync(dirProyectos(slug), { recursive: true });
     const r = rutaProyecto(slug, p.id);
     fs.writeFileSync(`${r}.tmp`, JSON.stringify(p, null, 1));
@@ -1623,7 +1644,7 @@ export function crearCreadorCampanas({ baseDir, credencialMeta, fetcher = global
        * Manda a TopView los creativos pedidos (o todos los que no estan
        * listos ni generando). Devuelve el proyecto con sus tareas.
        */
-      async generar(id, { ids = null } = {}) {
+      async generar(id, { ids = null, forzar = false } = {}) {
         const clave = `${slug}/${id}`;
         if (ocupados.has(clave)) throw new Error("Este proyecto ya está trabajando: espera un momento");
         ocupados.add(clave);
@@ -1635,6 +1656,18 @@ export function crearCreadorCampanas({ baseDir, credencialMeta, fetcher = global
           if (!objetivo.length) throw new Error("No hay creativos para generar");
           const sinPrompt = objetivo.find((c) => !c.prompt);
           if (sinPrompt) throw new Error(`"${sinPrompt.angulo}" no tiene prompt`);
+          // la revision automatica encontro algo que Meta/INVIMA rechaza: no se
+          // gastan creditos salvo que la persona lo confirme
+          const conErrores = objetivo.filter((c) => (c.revision ?? []).some((r) => r.nivel === "error"));
+          if (conErrores.length && !forzar) {
+            const e = new Error(
+              `La revisión encontró problemas en ${conErrores.map((c) => `«${c.angulo}»`).join(", ")}: ` +
+                conErrores.flatMap((c) => c.revision.filter((r) => r.nivel === "error").map((r) => r.texto)).slice(0, 4).join(" · ") +
+                ". Corrígelos o manda igual.",
+            );
+            e.revision = true;
+            throw e;
+          }
           const tv = topviewDe(slug);
           const refs = await referencias(slug, p, tv, p.conPersonaje);
           const modeloVid = p.modeloVideo || modeloVideoDe(leerAjustes(slug).modeloVideo);

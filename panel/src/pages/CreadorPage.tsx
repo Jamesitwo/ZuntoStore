@@ -1272,6 +1272,7 @@ function DetalleProyecto({ id }: { id: string }) {
   }
 
   const porGenerar = p.creativos.filter((c) => c.incluir && c.estado !== "listo" && c.estado !== "generando");
+  const conErroresRevision = porGenerar.filter((c) => (c.revision ?? []).some((r) => r.nivel === "error"));
   const costo = ajustes
     ? porGenerar.reduce((a, c) => a + (c.tipo === "video" ? ajustes.costos.video : ajustes.costos.imagen), 0)
     : null;
@@ -1462,7 +1463,32 @@ function DetalleProyecto({ id }: { id: string }) {
                 onCambio={(cambio) => cambiarCreativo(c.id, cambio)}
                 onGuardar={(cambio) => guardarCreativo(c.id, cambio)}
                 onPrompt={() => setEditando(c)}
-                onRegenerar={() => void accion("generar", () => creador.generar(id, [c.id]), "Enviado a TopView")}
+                onRegenerar={() =>
+                  void (async () => {
+                    const errores = (c.revision ?? []).filter((r) => r.nivel === "error");
+                    if (
+                      errores.length &&
+                      !(await preguntar({
+                        titulo: "¿Generar con problemas?",
+                        mensaje: (
+                          <>
+                            <p>La revisión automática encontró en «{c.angulo}»:</p>
+                            <ul>
+                              {errores.map((r, i) => (
+                                <li key={i}>{r.texto}</li>
+                              ))}
+                            </ul>
+                            <p>Meta o el INVIMA pueden rechazarlo. Mejor corrígelo con ✎ antes de gastar créditos.</p>
+                          </>
+                        ),
+                        confirmar: "Generar igual",
+                        peligro: true,
+                      }))
+                    )
+                      return;
+                    await accion("generar", () => creador.generar(id, [c.id], errores.length > 0), "Enviado a TopView");
+                  })()
+                }
                 onIdear={() => setIdear({ tipo: c.tipo, cid: c.id, nombre: c.angulo, indicacion: "" })}
                 onCopiar={copiar}
                 descargando={descargando === c.id}
@@ -1759,10 +1785,14 @@ function DetalleProyecto({ id }: { id: string }) {
               className="btn primary"
               onClick={() => {
                 setConfirmar(null);
-                void accion("generar", () => creador.generar(id), "Enviado a TopView: las imágenes tardan ~1 min y los videos 3–5 min");
+                void accion(
+                  "generar",
+                  () => creador.generar(id, undefined, conErroresRevision.length > 0),
+                  "Enviado a TopView: las imágenes tardan ~1 min y los videos 3–5 min",
+                );
               }}
             >
-              Generar
+              {conErroresRevision.length ? "Generar igual" : "Generar"}
             </button>
           </>
         }
@@ -1776,6 +1806,13 @@ function DetalleProyecto({ id }: { id: string }) {
           {creditos !== null ? ` · tienes ${creditos}` : ""}.
         </p>
         {creditos !== null && costo !== null && creditos < costo ? <div className="banner warn">No te alcanzan los créditos para todos.</div> : null}
+        {conErroresRevision.length ? (
+          <div className="banner error">
+            La revisión automática encontró problemas que Meta o el INVIMA pueden rechazar en{" "}
+            {conErroresRevision.map((c) => `«${c.angulo}»`).join(", ")}. Lo mejor es corregirlos antes (✎ en cada creativo); si los
+            generas igual, se gastan los créditos.
+          </div>
+        ) : null}
       </Modal>
 
       <Modal
@@ -2047,6 +2084,18 @@ function TarjetaCreativo({
         </label>
         <span className="badge">{c.tipo === "video" ? "Video" : "Imagen"}</span>
       </div>
+      {c.revision?.length ? (
+        <ul className="creador-revision">
+          {c.revision.map((r, i) => (
+            <li key={i} className={r.nivel}>
+              {r.nivel === "error" ? "⛔" : "⚠"} {r.texto}
+            </li>
+          ))}
+        </ul>
+      ) : c.prompt && c.estado !== "listo" ? (
+        <p className="creador-revision-ok small">✓ Revisión automática sin problemas</p>
+      ) : null}
+      {c.errorSobrepuesto ? <p className="small creador-falta">⚠ No se pudo poner el logo/precio/leyenda: {c.errorSobrepuesto}</p> : null}
       {c.estilo || c.porque ? (
         <p className="creador-porque">
           {c.estilo ? <span className="creador-estilo">{c.estilo}</span> : null}

@@ -21,7 +21,11 @@ export interface Creativo {
   /** la IA esta escribiendo su prompt y copy */
   ideando?: string;
   errorIdea?: string;
-  resultado?: { url: string; portada?: string | null; creditos?: number | null; listo?: string };
+  resultado?: { url: string; portada?: string | null; creditos?: number | null; listo?: string; original?: string; sobrepuesto?: boolean };
+  /** revision automatica: lo que Meta/INVIMA rechazan o la IA va a deformar */
+  revision?: Array<{ nivel: "error" | "aviso"; texto: string }>;
+  /** no se pudo poner el logo/precio/leyenda encima */
+  errorSobrepuesto?: string;
 }
 
 export type Creatividad = "segura" | "equilibrada" | "atrevida";
@@ -188,8 +192,11 @@ export const creador = {
   /** La IA escribe un creativo: uno nuevo del tipo pedido, o uno existente (cid). */
   idearCreativo: (id: string, d: { tipo?: "imagen" | "video"; cid?: string; indicacion?: string }) =>
     backend<{ ok: boolean; proyecto: Proyecto }>(`${P}/proyectos/${id}/creativos`, { method: "POST", body: { idear: true, ...d } }),
-  generar: (id: string, ids?: string[]) =>
-    backend<{ ok: boolean; proyecto: Proyecto }>(`${P}/proyectos/${id}/generar`, { method: "POST", body: ids ? { ids } : {} }),
+  generar: (id: string, ids?: string[], forzar = false) =>
+    backend<{ ok: boolean; proyecto: Proyecto }>(`${P}/proyectos/${id}/generar`, {
+      method: "POST",
+      body: { ...(ids ? { ids } : {}), ...(forzar ? { forzar: true } : {}) },
+    }),
   crearCampana: (id: string) =>
     backend<{ ok: boolean; proyecto: Proyecto }>(`${P}/proyectos/${id}/campana`, { method: "POST", body: {} }),
   publicar: (id: string, cid: string, texto: string) =>

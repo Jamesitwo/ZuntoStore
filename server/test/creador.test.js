@@ -567,3 +567,24 @@ test("plan pegado (JSON hecho fuera): mismo formato, modelo Image1 se renumera a
   assert.throws(() => importarPlanJSON("hola", { fotos: 1 }), /No es un JSON válido/);
   assert.throws(() => importarPlanJSON('{"concepto":"x"}', { fotos: 1 }), /no trae «creativos»/);
 });
+
+test("la revision automatica frena el envio a TopView si hay algo que Meta/INVIMA rechaza", async () => {
+  const { c, llamadas } = armar();
+  c.guardarAjustes({ topviewKey: "clave-topview-123", topviewUid: "u1", cuentaId: "111", paginaId: "PAG1" });
+  const p = c.crear({ producto: { nombre: "Magnesio", precio: 69900 }, fotos: ["https://fotos.test/1.jpg"], imagenes: 1, videos: 0, tienda: "nueva" });
+  c.importarPlan(
+    p.id,
+    JSON.stringify({
+      creativos: [{ tipo: "imagen", angulo: "Malo", prompt: 'Textos: "Elimina el cansancio en 7 días"; "$69.900". Look: x', copy: { texto: "$69.900", titulo: "t" } }],
+    }),
+  );
+  const conRev = c.get(p.id).creativos[0];
+  assert.ok(conRev.revision.some((r) => r.nivel === "error"), "trae errores de revision");
+  await assert.rejects(() => c.generar(p.id), /La revisión encontró problemas en «Malo»/);
+  assert.equal(llamadas.filter((l) => l.u.includes("image_edit/task/submit")).length, 0, "no se gastaron creditos");
+  const g = await c.generar(p.id, { forzar: true });
+  assert.equal(g.creativos[0].estado, "generando");
+  // al corregirlo, la revision se limpia
+  c.editar(p.id, { creativos: [{ id: "img1", prompt: 'Textos: "Una cápsula al día". Look: x', copy: { texto: "Una al día. $69.900\nEste producto es un suplemento dietario, no es un medicamento y no suple una alimentación equilibrada." } }] });
+  assert.equal(c.get(p.id).creativos[0].revision, undefined);
+});

@@ -5831,3 +5831,10 @@ tr.fila-tienda-nueva > td:first-child { box-shadow: inset 3px 0 0 #cbb596; }
 .creador-json > summary { cursor: pointer; font-weight: 600; }
 .creador-json > .field { margin-top: 8px; }
 .creador-falta { color: var(--warn, #b45309); font-weight: 600; }
+
+/* Creador: revision automatica de cada creativo */
+.creador-revision { list-style: none; margin: 6px 0; padding: 6px 8px; border-radius: 6px; background: #fff7ed; font-size: 12px; }
+.creador-revision li { margin: 2px 0; }
+.creador-revision li.error { color: #b91c1c; font-weight: 600; }
+.creador-revision li.aviso { color: #92400e; }
+.creador-revision-ok { color: #15803d; margin: 6px 0; }

@@ -2672,7 +2672,7 @@ export function crearManejador({
             }
             return responder(() => ({ proyecto: c.agregarCreativo(id, cuerpo?.tipo) }));
           }
-          if (accion === "generar") return responder(async () => ({ proyecto: await c.generar(id, { ids: cuerpo?.ids ?? null }) }));
+          if (accion === "generar") return responder(async () => ({ proyecto: await c.generar(id, { ids: cuerpo?.ids ?? null, forzar: cuerpo?.forzar === true }) }));
           if (accion === "campana") return responder(() => ({ proyecto: c.crearCampana(id) }));
           if (accion === "publicar") {
             return responder(async () => ({ proyecto: await c.publicarEnPagina(id, { cid: cuerpo?.cid, texto: cuerpo?.texto }) }));
