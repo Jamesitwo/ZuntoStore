@@ -1893,6 +1893,21 @@ export function crearManejador({
       return;
     }
 
+    // ---- POST /api/archivos/convertir { urls } ----
+    // Fotos por enlace (p. ej. de Dropi, en WEBP) -> JPG publico para WhatsApp.
+    if (req.method === "POST" && ruta === "/api/archivos/convertir") {
+      autorizar(req);
+      if (!archivos?.convertirImagenes) throw new ErrorApi(503, "La conversión de imágenes no está disponible");
+      const cuerpo = await leerCuerpo(req);
+      const host = String(req.headers["x-forwarded-host"] ?? req.headers.host ?? "").split(",")[0].trim();
+      const proto = String(req.headers["x-forwarded-proto"] ?? "").split(",")[0].trim() || (/^(localhost|127\.)/.test(host) ? "http" : "https");
+      const imagenes = await archivos.convertirImagenes(cuerpo?.urls, { base: `${proto}://${host}` });
+      const n = imagenes.filter((x) => x.convertida).length;
+      if (n) console.log(`[archivos] ${n} imagen(es) convertidas a JPG (por ${usuarioDe(req) ?? "?"})`);
+      json(res, 200, { ok: true, imagenes });
+      return;
+    }
+
     // ---- POST /api/archivos: sube un archivo publico (imagen, video, audio, PDF) ----
     if (req.method === "POST" && ruta === "/api/archivos") {
       autorizar(req);

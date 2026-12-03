@@ -5,6 +5,25 @@ import { auth, productos } from "../api/endpoints";
 import { backend } from "../api/backend";
 import { armarCuerpoProducto, parsearMensajeInicial, serializarMensajeInicial } from "./productos";
 
+/**
+ * WhatsApp no acepta WEBP (muchas fotos de Dropi lo son): el servidor las
+ * pasa a JPG y devuelve enlaces publicos. Las JPG/PNG quedan igual; si el
+ * servidor no responde, quedan las originales.
+ */
+export async function imagenesParaWhatsApp(urls: string[]): Promise<string[]> {
+  if (!urls.length) return urls;
+  try {
+    const r = await backend<{ ok: boolean; imagenes?: Array<{ original: string; url: string }> }>("/api/archivos/convertir", {
+      method: "POST",
+      body: { urls },
+    });
+    const mapa = new Map((r.imagenes ?? []).map((x) => [x.original, x.url]));
+    return urls.map((u) => mapa.get(u) || u);
+  } catch {
+    return urls;
+  }
+}
+
 /** Pais de la tienda (47 = Colombia si no se sabe). */
 export async function paisTienda(idEmpresa: number): Promise<number> {
   try {
@@ -48,7 +67,7 @@ export async function crearProductoLucid(d: DatosProductoNuevo): Promise<string>
   const nombre = d.nombre.trim();
   if (!nombre) throw new Error("Falta el nombre del producto");
   if (!(d.precio > 0)) throw new Error("Falta el precio de venta");
-  const imagenes = (d.imagenes ?? []).filter((u) => /^https:\/\//.test(u)).slice(0, 10);
+  const imagenes = await imagenesParaWhatsApp((d.imagenes ?? []).filter((u) => /^https:\/\//.test(u)).slice(0, 10));
   const pais = await paisTienda(d.idEmpresa);
   const r: any = await productos.add({
     nombre,
@@ -112,6 +131,8 @@ export async function guardarFichaLucid(id: string | number, cambios: Record<str
  * Devuelve "versiones" | "clasico".
  */
 export async function guardarMensajeInicialLucid(id: string | number, texto: string, fotos: string[] = []): Promise<"versiones" | "clasico"> {
+  // las fotos van por WhatsApp: sin WEBP
+  fotos = await imagenesParaWhatsApp(fotos.slice(0, 4));
   const pasos = [
     { type: "mensaje_inicial_texto", content: texto, id: Date.now() },
     ...(fotos.length ? [{ type: "mensaje_inicial_imagenes", content: fotos.slice(0, 4), id: Date.now() + 1 }] : []),

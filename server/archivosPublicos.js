@@ -99,5 +99,60 @@ export function crearArchivosPublicos({ dir, maxBytes = MAX_BYTES } = {}) {
     return true;
   }
 
-  return { subir, manejar };
+  /**
+   * Imagenes por enlace (p. ej. las de Dropi, muchas en WEBP) -> enlaces que
+   * WhatsApp acepta: JPG y PNG quedan igual; WEBP, AVIF, GIF... se pasan a JPG
+   * y se guardan aqui como archivo publico. Si una no se puede bajar o
+   * convertir, queda la original (nunca se pierde una foto).
+   * -> [{ original, url, convertida, error? }]
+   */
+  async function convertirImagenes(urls, { base, fetcher = globalThis.fetch } = {}) {
+    const lista = (Array.isArray(urls) ? urls : []).map((u) => String(u ?? "").trim()).filter(Boolean).slice(0, 20);
+    const out = [];
+    for (const original of lista) {
+      try {
+        const u = new URL(original);
+        if (u.protocol !== "https:" || !u.hostname.includes(".") || /^[\d.]+$/.test(u.hostname)) {
+          throw new Error("solo enlaces https");
+        }
+        // ya es de aqui (convertida antes)
+        if (RE_PUBLICO.test(u.pathname) && /\.(jpg|png)$/.test(u.pathname)) {
+          out.push({ original, url: original, convertida: false });
+          continue;
+        }
+        const r = await fetcher(original, { signal: AbortSignal.timeout(30000), redirect: "follow" });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const datos = Buffer.from(await r.arrayBuffer());
+        if (!datos.length || datos.length > maxBytes) throw new Error("archivo vacío o muy grande");
+        const formato = formatoImagen(datos);
+        if (formato === "jpeg" || formato === "png") {
+          out.push({ original, url: original, convertida: false });
+          continue;
+        }
+        const { default: sharp } = await import("sharp");
+        const jpg = await sharp(datos, { animated: false }).rotate().flatten({ background: "#ffffff" }).jpeg({ quality: 88, mozjpeg: true }).toBuffer();
+        const nombre = `${crypto.randomBytes(16).toString("hex")}.jpg`;
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, nombre), jpg);
+        out.push({ original, url: `${String(base ?? "").replace(/\/+$/, "")}/archivos/${nombre}`, convertida: true, de: formato });
+      } catch (e) {
+        out.push({ original, url: original, convertida: false, error: e?.message ?? String(e) });
+      }
+    }
+    return out;
+  }
+
+  return { subir, manejar, convertirImagenes };
+}
+
+/** Formato real de una imagen por sus primeros bytes (no por la extension). */
+export function formatoImagen(b) {
+  if (!b || b.length < 12) return "desconocido";
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "jpeg";
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "png";
+  if (b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WEBP") return "webp";
+  if (b.toString("ascii", 0, 3) === "GIF") return "gif";
+  if (b.toString("ascii", 4, 8) === "ftyp" && /avi[fs]|heic|heix|mif1/.test(b.toString("ascii", 8, 12))) return "avif";
+  if (b[0] === 0x42 && b[1] === 0x4d) return "bmp";
+  return "desconocido";
 }

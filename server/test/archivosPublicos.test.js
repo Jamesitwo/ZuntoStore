@@ -44,3 +44,29 @@ test("subir y descargar un archivo público", async () => {
     s.close();
   }
 });
+
+test("fotos por enlace: WEBP se pasa a JPG publico; JPG/PNG quedan igual; si falla queda la original", async () => {
+  const { crearArchivosPublicos: crear, formatoImagen } = await import("../archivosPublicos.js");
+  const { default: sharp } = await import("sharp");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "conv-"));
+  const webp = await sharp({ create: { width: 8, height: 8, channels: 3, background: "#f00" } }).webp().toBuffer();
+  const jpg = await sharp({ create: { width: 8, height: 8, channels: 3, background: "#0f0" } }).jpeg().toBuffer();
+  const fetcher = async (u) =>
+    u.includes("roto")
+      ? { ok: false, status: 404 }
+      : { ok: true, status: 200, arrayBuffer: async () => (u.includes(".webp") ? webp : jpg) };
+  const a = crear({ dir });
+  const r = await a.convertirImagenes(
+    ["https://d39ru7awumhhs2.cloudfront.net/x/foto.webp", "https://cdn.dropi.co/y/foto.jpg", "https://cdn.dropi.co/roto.webp", "http://inseguro.co/a.webp"],
+    { base: "https://zunto.store", fetcher },
+  );
+  assert.equal(r[0].convertida, true);
+  assert.match(r[0].url, /^https:\/\/zunto\.store\/archivos\/[a-f0-9]{32}\.jpg$/);
+  const guardado = fs.readFileSync(path.join(dir, r[0].url.split("/").pop()));
+  assert.equal(formatoImagen(guardado), "jpeg");
+  assert.deepEqual([r[1].convertida, r[1].url], [false, "https://cdn.dropi.co/y/foto.jpg"]);
+  assert.equal(r[2].url, "https://cdn.dropi.co/roto.webp");
+  assert.ok(r[2].error);
+  assert.ok(r[3].error); // solo https
+  fs.rmSync(dir, { recursive: true, force: true });
+});
