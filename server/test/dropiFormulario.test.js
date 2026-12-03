@@ -838,3 +838,11 @@ test("La Apartada en Dropi es La Apartada Y La Frontera", () => {
   assert.equal(coincideUbicacion("La Apartada Y La Frontera", variantesUbicacion("Apartada"), "Córdoba"), true);
   assert.equal(coincideUbicacion("Apartadó", variantesUbicacion("La Apartada"), "Córdoba"), false);
 });
+
+test("sin apellido: en Dropi va el nombre otra vez", async () => {
+  const { apellidoParaDropi } = await import("../dropiNavegador.js");
+  assert.equal(apellidoParaDropi("Yeison", ""), "Yeison");
+  assert.equal(apellidoParaDropi("Yeison", "   "), "Yeison");
+  assert.equal(apellidoParaDropi("Yeison", undefined), "Yeison");
+  assert.equal(apellidoParaDropi("Ana", "Pérez Gómez"), "Pérez Gómez");
+});

@@ -216,6 +216,12 @@ const EQUIVALENTES_UBICACION = [
   ["la apartada y la frontera", "la apartada", "apartada", "la apartada la frontera"],
 ];
 
+/** Apellido para el formulario de Dropi: si no hay, el nombre otra vez. */
+export function apellidoParaDropi(nombre, apellido) {
+  const a = String(apellido ?? "").trim();
+  return a || String(nombre ?? "").trim();
+}
+
 /** Todas las formas aceptadas para un nombre (normalizadas), la propia primero. */
 export function variantesUbicacion(texto) {
   const n = normalizarUbicacion(texto);
@@ -2054,7 +2060,9 @@ export function crearDropiNavegador(config = {}) {
 
       // 4) datos del cliente
       await p.locator('[data-cy="client-name"]').fill(String(datos.nombre ?? ""));
-      await p.locator('[data-cy="client-last-name"]').fill(String(datos.apellido ?? ""));
+      // Dropi no deja enviar sin apellido: si el cliente no lo dio, va el
+      // nombre otra vez (como se hace a mano)
+      await p.locator('[data-cy="client-last-name"]').fill(apellidoParaDropi(datos.nombre, datos.apellido));
       // el telefono llega con prefijo de pais (+573001112233); el formulario
       // espera el numero local (3001112233), el pais va en su propio selector
       const telefonoLocal = telefono;
