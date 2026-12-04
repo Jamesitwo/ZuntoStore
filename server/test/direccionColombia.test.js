@@ -523,3 +523,9 @@ test("cruce con tipo de vía y punto en vez de guion: «Calle 102 Cra 36.25 Apto
   assert.equal(parsearDireccion("Calle 102 Cra 36.25 Apto 302").normalizada, "Calle 102 # 36-25, Apto 302");
   assert.equal(validarDireccion("Calle 102 Cra 36.25 Apto 302").ok, true);
 });
+
+test("el cruce se repite después del #: «Carrera 12B Calle 5A #5A18» = Cra 12B # 5A-18", () => {
+  assert.equal(parsearDireccion("Carrera 12B Calle 5A #5A18").normalizada, "Cra 12B # 5A-18");
+  assert.equal(parsearDireccion("carrera 12 B calle 5A #5A18").normalizada, "Cra 12B # 5A-18");
+  assert.equal(parsearDireccion("Carrera 12B Calle 5A #5A-18, barrio Santa María").normalizada, "Cra 12B # 5A-18, Barrio Santa María");
+});

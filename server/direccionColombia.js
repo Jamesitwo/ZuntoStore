@@ -112,6 +112,15 @@ export function reescribirEsquinaConPlaca(direccion) {
  * "Cra 12 # 12-12". Los numeros no cambian.
  */
 export function reescribirCruceConVia(direccion) {
+  // el cruce se repite despues del "#": "Carrera 12B Calle 5A #5A18" = Cra 12B # 5A-18
+  const repetido = new RegExp(
+    String.raw`(^|[\s,])(` + TIPO_PALABRA + String.raw`)\.?\s*(` + NUM_SIMPLE + String.raw`)\s*,?\s*` +
+      TIPO_PALABRA + String.raw`\.?\s*(\d{1,3}\s*[a-z]?)\s*(?:#|no\.?|n[°º]|nro\.?)\s*(\d{1,3}\s*[a-z]?)\s*[-–]?\s*(\d{1,3})(?![\d])`,
+    "i",
+  );
+  direccion = String(direccion ?? "").replace(repetido, (todo, pre, tipo, via, cruce, otra, placa) =>
+    cruce.replace(/\s+/g, "").toLowerCase() === otra.replace(/\s+/g, "").toLowerCase() ? `${pre}${tipo} ${via.trim()} # ${cruce.replace(/\s+/g, "")}-${placa}` : todo,
+  );
   const re = new RegExp(
     String.raw`(^|[\s,])(` + TIPO_PALABRA + String.raw`)\.?\s*(` + NUM_SIMPLE + String.raw`)\s*(?:,\s*)?(?:(?:con|y|x|esquina|esq\.?)\s+)?` +
       TIPO_PALABRA + String.raw`\.?\s*(?:#|no\.?|n[°º]|nro\.?|numero)?\s*(` + NUM_SIMPLE + String.raw`)\s*(?:[-–.]|#|\bno\.?\s*|\s)\s*(\d{1,3})(?![\d])`,
