@@ -518,3 +518,8 @@ test("letra del cruce después del guion: «carrera 91B 42-G17» = Cra 91B # 42G
   // una torre despues de la placa no se toca
   assert.match(parsearDireccion("Calle 5 # 10-20 - T3 apto 201").normalizada, /^Calle 5 # 10-20\b/);
 });
+
+test("cruce con tipo de vía y punto en vez de guion: «Calle 102 Cra 36.25 Apto 302» = Calle 102 # 36-25", () => {
+  assert.equal(parsearDireccion("Calle 102 Cra 36.25 Apto 302").normalizada, "Calle 102 # 36-25, Apto 302");
+  assert.equal(validarDireccion("Calle 102 Cra 36.25 Apto 302").ok, true);
+});

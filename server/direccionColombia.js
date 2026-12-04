@@ -114,7 +114,7 @@ export function reescribirEsquinaConPlaca(direccion) {
 export function reescribirCruceConVia(direccion) {
   const re = new RegExp(
     String.raw`(^|[\s,])(` + TIPO_PALABRA + String.raw`)\.?\s*(` + NUM_SIMPLE + String.raw`)\s*(?:,\s*)?(?:(?:con|y|x|esquina|esq\.?)\s+)?` +
-      TIPO_PALABRA + String.raw`\.?\s*(?:#|no\.?|n[°º]|nro\.?|numero)?\s*(` + NUM_SIMPLE + String.raw`)\s*(?:[-–]|#|\bno\.?\s*|\s)\s*(\d{1,3})(?![\d])`,
+      TIPO_PALABRA + String.raw`\.?\s*(?:#|no\.?|n[°º]|nro\.?|numero)?\s*(` + NUM_SIMPLE + String.raw`)\s*(?:[-–.]|#|\bno\.?\s*|\s)\s*(\d{1,3})(?![\d])`,
     "i",
   );
   return String(direccion ?? "").replace(re, (_m, pre, tipo, via, cruce, placa) => `${pre}${tipo} ${via.trim()} # ${cruce.trim()}-${placa}`);
