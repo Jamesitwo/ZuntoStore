@@ -2,7 +2,8 @@
 // IA -> creativos en TopView -> campaña de Meta a WhatsApp (pausada).
 import { backend } from "./backend";
 
-export type EstadoCreativo = "borrador" | "generando" | "listo" | "fallo";
+/** en-cola: TopView no dejaba mas tareas a la vez; se manda sola cuando haya cupo */
+export type EstadoCreativo = "borrador" | "generando" | "en-cola" | "listo" | "fallo";
 
 export interface Creativo {
   id: string;

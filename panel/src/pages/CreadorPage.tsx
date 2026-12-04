@@ -1262,7 +1262,7 @@ function DetalleProyecto({ id }: { id: string }) {
     p &&
     (p.planeando ||
       p.campana?.estado === "creando" ||
-      p.creativos.some((c) => c.estado === "generando" || c.ideando)),
+      p.creativos.some((c) => c.estado === "generando" || c.estado === "en-cola" || c.ideando)),
   );
   useEffect(() => {
     if (!corriendo) return;
@@ -1307,6 +1307,7 @@ function DetalleProyecto({ id }: { id: string }) {
     : null;
   const listos = p.creativos.filter((c) => c.incluir && c.estado === "listo");
   const generando = p.creativos.filter((c) => c.estado === "generando").length;
+  const enCola = p.creativos.filter((c) => c.estado === "en-cola").length;
   const camp = p.campana;
   const campanaHecha = camp?.estado === "creada" || camp?.estado === "activa";
 
@@ -1459,6 +1460,7 @@ function DetalleProyecto({ id }: { id: string }) {
             <h3 className="card-title">Creativos</h3>
             <div className="row gap">
               {generando ? <span className="badge">{generando} generándose en TopView…</span> : null}
+              {enCola ? <span className="badge">{enCola} en cola (límite de tareas de TopView)</span> : null}
               {p.creativos.some((c) => c.estado === "listo") ? (
                 <button
                   type="button"
@@ -2085,6 +2087,8 @@ function TarjetaCreativo({
           <div className={`creador-medio-estado ${c.estado}`}>
             {c.ideando ? (
               <Spinner label="La IA está escribiendo el prompt y el copy…" />
+            ) : c.estado === "en-cola" ? (
+              <Spinner label="En cola: TopView no deja más tareas a la vez con tu plan; se manda sola cuando termine otra…" />
             ) : c.estado === "generando" ? (
               <Spinner label={c.tipo === "video" ? "Generando video (3–5 min)…" : "Generando imagen…"} />
             ) : c.estado === "fallo" ? (

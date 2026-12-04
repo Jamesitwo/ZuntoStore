@@ -960,6 +960,46 @@ export function crearCreadorCampanas({ baseDir, credencialMeta, fetcher = global
     return publicar(jpg, "jpg");
   }
 
+  /** TopView no acepta mas tareas a la vez (limite del plan). */
+  const esLimiteTopView = (msg) => /active task limit|concurren|too many (active |running )?tasks|rate limit|429/i.test(String(msg ?? ""));
+
+  function ponerEnCola(c) {
+    c.estado = "en-cola";
+    c.cola = c.cola ?? ahora();
+    c.error = "En cola: TopView no deja más tareas a la vez con tu plan; se manda sola cuando termine otra.";
+  }
+
+  /**
+   * Manda UN creativo a TopView. -> "ok" | "cola" (limite de tareas
+   * simultaneas: queda en cola y se reintenta solo) | "fallo".
+   */
+  async function enviarATopView(slug, p, tv, c) {
+    try {
+      const refs = await referencias(slug, p, tv, p.conPersonaje);
+      const modeloVid = p.modeloVideo || modeloVideoDe(leerAjustes(slug).modeloVideo);
+      const t =
+        c.tipo === "video"
+          ? await tv.video({ prompt: c.prompt, fileIds: refs.todas, model: modeloVid })
+          : await tv.imagen({ prompt: c.prompt, fileIds: refs.producto });
+      if (c.estado === "listo" && c.resultado) c.anteriores = [...(c.anteriores ?? []), c.resultado].slice(-5);
+      c.tarea = { ...t, desde: ahora(), ...(c.tipo === "video" ? { modelo: modeloVid } : {}) };
+      c.estado = "generando";
+      delete c.error;
+      delete c.cola;
+      return "ok";
+    } catch (e) {
+      const msg = e?.message ?? String(e);
+      if (esLimiteTopView(msg)) {
+        ponerEnCola(c);
+        return "cola";
+      }
+      c.estado = "fallo";
+      c.error = msg;
+      delete c.cola;
+      return "fallo";
+    }
+  }
+
   // ------------------------------------------------ consulta en segundo plano
 
   async function revisarTareas() {
@@ -981,7 +1021,8 @@ export function crearCreadorCampanas({ baseDir, credencialMeta, fetcher = global
         if (ocupados.has(`${slug}/${id}`)) continue;
         const p = leerP(slug, id);
         const pendientes = (p?.creativos ?? []).filter((c) => c.estado === "generando" && c.tarea?.taskId);
-        if (!pendientes.length) continue;
+        const enCola = (p?.creativos ?? []).filter((c) => c.estado === "en-cola");
+        if (!pendientes.length && !enCola.length) continue;
         let tv;
         try {
           tv = topviewDe(slug);
@@ -1009,8 +1050,12 @@ export function crearCreadorCampanas({ baseDir, credencialMeta, fetcher = global
               }
               cambio = true;
             } else if (r.estado === "fallo") {
-              c.estado = "fallo";
-              c.error = r.error;
+              // TopView la rechazo por el limite de tareas a la vez: vuelve a la cola
+              if (esLimiteTopView(r.error)) ponerEnCola(c);
+              else {
+                c.estado = "fallo";
+                c.error = r.error;
+              }
               cambio = true;
             } else if (Date.now() - Date.parse(c.tarea.desde) > 30 * 60 * 1000) {
               c.estado = "fallo";
@@ -1029,6 +1074,26 @@ export function crearCreadorCampanas({ baseDir, credencialMeta, fetcher = global
             if (k >= 0 && fresco.creativos[k].tarea?.taskId === c.tarea.taskId) fresco.creativos[k] = { ...fresco.creativos[k], ...c, prompt: fresco.creativos[k].prompt, copy: fresco.creativos[k].copy };
           }
           guardarP(slug, fresco);
+        }
+        // los que esperan turno en TopView: se mandan en orden hasta que vuelva a decir que no
+        const clave = `${slug}/${id}`;
+        if (enCola.length && !ocupados.has(clave)) {
+          ocupados.add(clave);
+          try {
+            const fresco = leerP(slug, id);
+            const cola = (fresco?.creativos ?? []).filter((c) => c.estado === "en-cola").sort((a, b) => String(a.cola).localeCompare(String(b.cola)));
+            let mando = false;
+            for (const c of cola) {
+              const r = await enviarATopView(slug, fresco, tv, c);
+              mando = true;
+              if (r === "cola") break;
+            }
+            if (mando) guardarP(slug, fresco);
+          } catch (e) {
+            log.warn?.("[creador] cola de TopView:", e?.message ?? e);
+          } finally {
+            ocupados.delete(clave);
+          }
         }
       }
     }
@@ -1411,7 +1476,7 @@ export function crearCreadorCampanas({ baseDir, credencialMeta, fetcher = global
         const clave = `${slug}/${id}`;
         if (ocupados.has(clave)) throw new Error("Este proyecto ya está trabajando: espera un momento");
         const p = proyecto(id);
-        if (p.creativos?.some((c) => c.estado === "generando")) throw new Error("Hay creativos generándose: espera a que terminen");
+        if (p.creativos?.some((c) => c.estado === "generando" || c.estado === "en-cola")) throw new Error("Hay creativos generándose: espera a que terminen");
         if (p.campana?.estado === "creada" || p.campana?.estado === "activa" || p.campana?.estado === "creando") {
           throw new Error("La campaña ya está en Meta: crea un proyecto nuevo para otras ideas");
         }
@@ -1475,7 +1540,7 @@ export function crearCreadorCampanas({ baseDir, credencialMeta, fetcher = global
         const clave = `${slug}/${id}`;
         if (ocupados.has(clave)) throw new Error("Este proyecto ya está trabajando: espera un momento");
         const p = proyecto(id);
-        if (p.creativos?.some((c) => c.estado === "generando")) throw new Error("Hay creativos generándose: espera a que terminen");
+        if (p.creativos?.some((c) => c.estado === "generando" || c.estado === "en-cola")) throw new Error("Hay creativos generándose: espera a que terminen");
         if (p.campana?.estado === "creada" || p.campana?.estado === "activa" || p.campana?.estado === "creando") {
           throw new Error("La campaña ya está en Meta: crea un proyecto nuevo para otras ideas");
         }
@@ -1709,22 +1774,15 @@ export function crearCreadorCampanas({ baseDir, credencialMeta, fetcher = global
             throw e;
           }
           const tv = topviewDe(slug);
-          const refs = await referencias(slug, p, tv, p.conPersonaje);
-          const modeloVid = p.modeloVideo || modeloVideoDe(leerAjustes(slug).modeloVideo);
+          let lleno = false;
           for (const c of objetivo) {
-            try {
-              const t =
-                c.tipo === "video"
-                  ? await tv.video({ prompt: c.prompt, fileIds: refs.todas, model: modeloVid })
-                  : await tv.imagen({ prompt: c.prompt, fileIds: refs.producto });
-              if (c.estado === "listo" && c.resultado) c.anteriores = [...(c.anteriores ?? []), c.resultado].slice(-5);
-              c.tarea = { ...t, desde: ahora(), ...(c.tipo === "video" ? { modelo: modeloVid } : {}) };
-              c.estado = "generando";
-              delete c.error;
-            } catch (e) {
-              c.estado = "fallo";
-              c.error = e?.message ?? String(e);
+            // TopView ya dijo que no recibe mas a la vez: los demas esperan turno
+            if (lleno) {
+              ponerEnCola(c);
+              continue;
             }
+            const r = await enviarATopView(slug, p, tv, c);
+            if (r === "cola") lleno = true;
           }
           if (p.estado === "plan" || p.estado === "nuevo") p.estado = "creativos";
           guardarP(slug, p);
@@ -1743,7 +1801,7 @@ export function crearCreadorCampanas({ baseDir, credencialMeta, fetcher = global
         metaDe(usuario); // sin token: error ya
         const listos = p.creativos.filter((c) => c.incluir && c.estado === "listo");
         if (!listos.length) throw new Error("Primero genera y aprueba los creativos");
-        if (p.creativos.some((c) => c.incluir && c.estado === "generando")) throw new Error("Hay creativos generándose: espera a que terminen o desmárcalos");
+        if (p.creativos.some((c) => c.incluir && (c.estado === "generando" || c.estado === "en-cola"))) throw new Error("Hay creativos generándose: espera a que terminen o desmárcalos");
         p.campana = { ...(p.campana ?? {}), estado: "creando", pasos: [], desde: ahora() };
         guardarP(slug, p);
         void montarCampana(usuario, slug, id);

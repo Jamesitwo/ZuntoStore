@@ -588,3 +588,35 @@ test("la revision automatica frena el envio a TopView si hay algo que Meta/INVIM
   c.editar(p.id, { creativos: [{ id: "img1", prompt: 'Textos: "Una cápsula al día". Look: x', copy: { texto: "Una al día. $69.900\nEste producto es un suplemento dietario, no es un medicamento y no suple una alimentación equilibrada." } }] });
   assert.equal(c.get(p.id).creativos[0].revision, undefined);
 });
+
+test("límite de tareas a la vez en TopView: quedan en cola y se mandan solas", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "creador-"));
+  const f = falso();
+  let lleno = true;
+  const enviados = [];
+  const fetcher = async (url, op = {}) => {
+    if (String(url).includes("/task/submit")) {
+      if (lleno) {
+        return { ok: true, status: 200, headers: { get: () => "" }, json: async () => ({ code: "400", message: "The task of creating the Board failed: You've reached your active task limit. Upgrade to unlock higher concurrency." }) };
+      }
+      enviados.push(String(url));
+    }
+    return f.fetcher(url, op);
+  };
+  const creador = crearCreadorCampanas({ baseDir: dir, credencialMeta: () => null, fetcher, log: { warn() {}, log() {} }, esperaVideoMs: 1 });
+  const c = creador.para("ana@zunto.co", { llm: { base: "https://ia.test/v1", modelo: "m", apiKey: "k" } });
+  c.guardarAjustes({ topviewKey: "clave-topview-123", topviewUid: "u1" });
+  const p = c.crear({ producto: { nombre: "Taladro", precio: 199900 }, fotos: ["https://fotos.test/1.jpg"], imagenes: 1, videos: 1 });
+  c.importarPlan(p.id, JSON.stringify(PLAN));
+  const g = await c.generar(p.id);
+  assert.deepEqual(g.creativos.map((x) => x.estado), ["en-cola", "en-cola"]);
+  assert.match(g.creativos[0].error, /En cola/);
+  // sigue lleno: no pasa nada
+  await creador.revisarTareas();
+  assert.deepEqual(c.get(p.id).creativos.map((x) => x.estado), ["en-cola", "en-cola"]);
+  // se libero: la siguiente revision los manda
+  lleno = false;
+  await creador.revisarTareas();
+  assert.deepEqual(c.get(p.id).creativos.map((x) => x.estado), ["generando", "generando"]);
+  assert.equal(enviados.length, 2);
+});
