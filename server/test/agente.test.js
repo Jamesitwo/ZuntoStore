@@ -510,3 +510,9 @@ test("entrega futura: un «para el 30» de una conversación vieja no programa l
   // los de los ultimos 3 dias si cuentan
   assert.equal(mensajesRecientes([{ ts: "2026-11-20 9:00am" }, { ts: "2026-11-22 9:00am" }]).length, 2);
 });
+
+test("dirección con el tipo de vía pegado al número: «Cr125B#136-18» = «Cr. 125B #136-18»", async () => {
+  const { coincideDireccion } = await import("../agente.js");
+  assert.equal(coincideDireccion("Cr. 125B #136-18, Casa primer piso", "Cr125B#136-18 Casa primer piso", { referencias: "Suba Gaitana" }).ok, true);
+  assert.equal(coincideDireccion("Cr. 125B #136-18", "Cr125B#136-19").ok, false);
+});

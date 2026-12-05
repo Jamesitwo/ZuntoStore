@@ -272,7 +272,8 @@ export function coincideDireccion(chat, pedido, { referencias = "" } = {}) {
   const alReves = cobertura(objetivo, chat);
   // numeros de la direccion (no telefonos ni cedulas)
   // (con los de un digito: "casa 9")
-  const numeros = (v) => new Set(normalizarTexto(v).match(/\b\d{1,5}[a-z]?\b/g) ?? []);
+  // (el tipo de via pegado al numero tambien: "Cr125B" = "Cr 125B")
+  const numeros = (v) => new Set(normalizarTexto(v).replace(/([a-z])(\d)/g, "$1 $2").match(/\b\d{1,5}[a-z]?\b/g) ?? []);
   const numerosChat = numeros(chat);
   const numerosPedido = numeros(objetivo);
   const numerosCoinciden =
