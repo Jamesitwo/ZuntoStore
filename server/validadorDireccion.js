@@ -76,6 +76,17 @@ export function candidatosNumeroPegado(direccion) {
     .replace(/(\d)\.\s+(?=(?:sur|este|oeste|norte|bis)\b)/gi, "$1 ")
     // "No. 1957" / "n 1957" / "Nro 1957" = "# 1957"
     .replace(/\s(?:n[o°º]\.?|nro\.?|n[uú]mero|num\.?|n)\s*(?=\d{3,4}\b)/i, " # ");
+  // sin tipo de via ("26-C Este No. 56A-68"): se prueba como carrera y como
+  // calle y el mapa decide (con "Este" primero carrera: en Bogota las vias
+  // "Este" son carreras). Sin confirmacion del mapa no vale ninguna.
+  const sinTipo = /^(\d{1,3})\s*-?\s*([a-z](?![a-z]))?\s*(bis\b)?\s*(sur|este|oeste|norte)?\s*(?:#|n[o°º]\.?|nro\.?|n[uú]mero)\s*(.+)$/i.exec(t);
+  if (sinTipo) {
+    const [, n, letra = "", bis = "", cardinal = "", resto] = sinTipo;
+    const via = `${n}${letra.toUpperCase()}${bis ? " Bis" : ""}${cardinal ? ` ${cardinal[0].toUpperCase()}${cardinal.slice(1).toLowerCase()}` : ""}`;
+    const tipos = /este/i.test(cardinal) ? ["Carrera", "Calle"] : ["Calle", "Carrera"];
+    const cands = tipos.map((tp) => parsearDireccion(`${tp} ${via} # ${resto}`)).filter(Boolean).map((p) => p.normalizada);
+    if (cands.length) return [...new Set(cands)];
+  }
   // esquina + numero de casa ("Calle 10 Sur con Carrera 18, Casa 33"): la casa
   // queda sobre una de las dos vias; el mapa dice cual ("Calle 10 Sur # 18-33"
   // o "Cra 18 # 10 Sur-33"). Tambien con coma ("Calle 8A, Carrera 12, Casa 77")

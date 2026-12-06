@@ -470,3 +470,8 @@ test("esquina sin separador: «Carrera 19A calle 10 casa 2» -> dos candidatos p
   assert.deepEqual(candidatosNumeroPegado("Carrera 19A calle 10 casa 2"), ["Cra 19A # 10-2", "Calle 10 # 19A-2"]);
   assert.deepEqual(candidatosNumeroPegado("Calle 8A Manzana 12 Casa 77"), []);
 });
+
+test("sin tipo de vía («26-C Este No. 56A-68»): candidatos como carrera y como calle, el mapa decide", () => {
+  assert.deepEqual(candidatosNumeroPegado("26-C Este No. 56A-68"), ["Cra 26C Este # 56A-68", "Calle 26C Este # 56A-68"]);
+  assert.deepEqual(candidatosNumeroPegado("45 # 12-30"), ["Calle 45 # 12-30", "Cra 45 # 12-30"]);
+});
