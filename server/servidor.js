@@ -141,6 +141,8 @@ export function crearManejador({
   etiquetas = null,
   // foto diaria del catalogo de Dropi (crearCatalogoDropi)
   catalogo = null,
+  // cambios de precio en Dropi de los productos que vendemos (crearAlertasPrecio)
+  alertasPrecio = null,
   // segunda tienda en otro Lucid Bot (crearBotsTienda)
   botsTienda = null,
   // archivos publicos subidos desde el panel (crearArchivosPublicos)
@@ -1988,6 +1990,25 @@ export function crearManejador({
         catalogo.ejecutar({ motivo: `manual (${usuarioDe(req) ?? "?"})` }).catch(() => {});
         json(res, 202, { ok: true, ...catalogo.resumen() });
         return;
+      }
+      // GET  /api/catalogo/precios          cambios de precio (no vistos; ?todas=1 todos)
+      // POST /api/catalogo/precios/visto    { clave } (sin clave: todas)
+      // POST /api/catalogo/precios/revisar  compara ya con la ultima foto
+      if (ruta.startsWith("/api/catalogo/precios")) {
+        if (!alertasPrecio) throw new ErrorApi(503, "Las alertas de precio no están disponibles");
+        if (req.method === "GET" && ruta === "/api/catalogo/precios") {
+          json(res, 200, alertasPrecio.lista({ todas: url.searchParams.get("todas") === "1" }));
+          return;
+        }
+        if (req.method === "POST" && ruta === "/api/catalogo/precios/visto") {
+          const cuerpo = (await leerCuerpo(req)) ?? {};
+          json(res, 200, alertasPrecio.visto(cuerpo.clave ?? null));
+          return;
+        }
+        if (req.method === "POST" && ruta === "/api/catalogo/precios/revisar") {
+          json(res, 200, await alertasPrecio.revisar(null, { avisar: false }));
+          return;
+        }
       }
       // GET /api/catalogo/ganadores?dias=7&orden=unidades|constancia|ingreso&q=&categoria=&minDias=1&limite=100
       if (req.method === "GET" && ruta === "/api/catalogo/ganadores") {

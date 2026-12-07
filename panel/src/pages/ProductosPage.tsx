@@ -5,6 +5,7 @@ import { errMsg, pickArray } from "../api/client";
 import { productos } from "../api/endpoints";
 import { ErrorBanner, JsonTable, JsonView, PageHeader, Spinner } from "../components/ui";
 import { ProductosAgotados } from "../components/ProductosAgotados";
+import { CambiosPrecio } from "../components/CambiosPrecio";
 import { JsonPost as JsonPostEditor } from "../components/JsonPost";
 import { ListaProductos } from "../components/ListaProductos";
 import { ImportarDropi } from "../components/ImportarDropi";
@@ -103,6 +104,7 @@ export function ProductosPage() {
           </div>
         }
       />
+      <CambiosPrecio compacto />
       <ProductosAgotados compacto />
 
       <ErrorBanner error={error} />

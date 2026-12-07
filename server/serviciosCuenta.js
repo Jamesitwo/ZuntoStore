@@ -1,3 +1,4 @@
+import path from "node:path";
 // Los servicios de UNA cuenta: su cliente de LucidSales, su subida a Dropi
 // (con su propio perfil de navegador), su reparto, su Lucid Bot, su sheet de
 // productos, su IA, su validador de direcciones, sus historiales y su clave
@@ -25,6 +26,7 @@ import { crearAuditoria } from "./auditoria.js";
 import { crearProgramados } from "./programados.js";
 import { crearEtiquetas } from "./etiquetas.js";
 import { crearCatalogoDropi } from "./catalogoDropi.js";
+import { crearAlertasPrecio } from "./alertasPrecio.js";
 import { crearBotsTienda } from "./botsTienda.js";
 
 /**
@@ -157,10 +159,20 @@ export function crearServiciosCuenta({ cuenta, config, inter, turnoDropi = null 
   });
   // foto diaria del catalogo de Dropi (agente de productos ganadores): usa
   // el token de la sesion de esta cuenta, leido en su turno del navegador
+  // cambios de precio de los productos que vendemos (despues de cada foto)
+  let alertasPrecio = null;
   const catalogo = crearCatalogoDropi({
+    vigilados: () => alertasPrecio?.vigilados() ?? new Set(),
+    alTerminar: (dia) => alertasPrecio?.revisar(dia),
     dir: config.CATALOGO_DIR,
     obtenerSesion: () =>
       turnoDropi ? turnoDropi(cuenta.id, navPropio, () => navPropio.leerSesionApi()) : navPropio.leerSesionApi(),
+  });
+  alertasPrecio = crearAlertasPrecio({
+    ruta: path.join(config.CATALOGO_DIR, "alertas-precio.json"),
+    catalogo,
+    productosDropi,
+    notificar: (a) => lucidBotContactos.notificar(a),
   });
   // clave de la API de ESTA cuenta (la variable API_KEY solo vale para la 1)
   const apiKeys = crearApiKeys({ ruta: config.APIKEY_CONFIG, claveEnv: config.API_KEY });
@@ -200,6 +212,7 @@ export function crearServiciosCuenta({ cuenta, config, inter, turnoDropi = null 
     estadosEnvio,
     auditoria,
     catalogo,
+    alertasPrecio,
     botsTienda,
     /** Arranca los trabajos automaticos (cada uno mira si esta encendido). */
     arrancar() {
@@ -207,6 +220,8 @@ export function crearServiciosCuenta({ cuenta, config, inter, turnoDropi = null 
       subidaAuto.arrancar();
       pedidosLucidBot.iniciar();
       catalogo.arrancar();
+      // los ids del sheet, para que la foto nocturna guarde su precio
+      void alertasPrecio.iniciar();
       botsTienda.arrancar();
     },
     detener() {

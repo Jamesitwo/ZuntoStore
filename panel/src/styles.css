@@ -5839,3 +5839,14 @@ tr.fila-tienda-nueva > td:first-child { box-shadow: inset 3px 0 0 #cbb596; }
 .creador-revision li.aviso { color: #92400e; }
 .creador-revision-ok { color: #15803d; margin: 6px 0; }
 .creador-logo { width: 72px; height: 72px; object-fit: contain; background: repeating-conic-gradient(#eee 0 25%, #fff 0 50%) 0 0/12px 12px; border-radius: 6px; }
+
+/* Cambios de precio en Dropi */
+.cambios-lista { display: flex; flex-direction: column; gap: 8px; }
+.cambio-precio { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; padding: 8px 10px; border-radius: 8px; background: #fafafa; border-left: 4px solid #d1d5db; }
+.cambio-precio.sube { border-left-color: #dc2626; }
+.cambio-precio.baja { border-left-color: #16a34a; }
+.cambio-info { display: flex; flex-direction: column; gap: 2px; }
+.cambio-valor { white-space: nowrap; }
+.badge-mal { background: #fee2e2; color: #b91c1c; }
+.badge-bien { background: #dcfce7; color: #15803d; }
+@media (max-width: 700px) { .cambio-precio { grid-template-columns: 1fr; } }

@@ -231,6 +231,10 @@ export function crearCatalogoDropi({
   esperaReintentoMs = [2000, 5000, 10000, 20000],
   timeoutMs = 45000,
   reloj = () => new Date(),
+  // ids que se guardan aunque no tengan stock (los que vendemos: alertas de precio)
+  vigilados = () => new Set(),
+  // al terminar bien una foto (p. ej. revisar cambios de precio)
+  alTerminar = null,
 } = {}) {
   const rutaConfig = path.join(dir, "config.json");
   const rutaEstado = path.join(dir, "estado.json");
@@ -362,6 +366,12 @@ export function crearCatalogoDropi({
       if (!sesion?.ok || !sesion.token) throw new Error(sesion?.detalle || "No hay sesión de Dropi en el servidor");
       let renovada = false;
       const todo = config().todo;
+      let vig = new Set();
+      try {
+        vig = vigilados() ?? new Set();
+      } catch {
+        /* sin lista */
+      }
       const vistos = new Map(); // id -> compacto
       let siguiente = 0;
       let vacias = 0;
@@ -393,11 +403,12 @@ export function crearCatalogoDropi({
           }
           vacias = 0;
           for (const o of r.objetos) {
-            const c = compactar(o);
+            const nuestro = vig.has(Number(o?.id));
+            const c = compactar(o) ?? (nuestro ? compactar({ ...o, privated_product: false, private_product: false }) : null);
             if (!c) continue;
             enCurso.productos++;
             if (c.stock > 0) enCurso.conStock++;
-            if (todo || c.stock > 0) vistos.set(c.id, c);
+            if (todo || c.stock > 0 || nuestro) vistos.set(c.id, c);
           }
         }
         // varias paginas vacias seguidas = fin del catalogo
@@ -441,6 +452,13 @@ export function crearCatalogoDropi({
           (enCurso.fallidas ? ` · ${enCurso.fallidas} fallidas` : "") +
           (borrados ? ` · ${borrados} día(s) viejo(s) borrados` : ""),
       );
+      if (alTerminar) {
+        try {
+          await alTerminar(dia);
+        } catch (e) {
+          log.warn?.("[catalogo] despues de la foto:", e?.message ?? e);
+        }
+      }
       return { ok: true, corrida };
     } catch (e) {
       Object.assign(corrida, {

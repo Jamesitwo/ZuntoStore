@@ -1,5 +1,6 @@
 // Productos ganadores: ranking de lo que más se vende en el catálogo de Dropi,
 // estimado con las fotos diarias de stock (lo que baja de un día a otro).
+import { CambiosPrecio } from "../components/CambiosPrecio";
 import { useEffect, useState } from "react";
 import { backend } from "../api/backend";
 import { errMsg } from "../api/client";
@@ -92,6 +93,8 @@ export function GanadoresPage() {
         vendido (por todos los dropshippers, no solo tú). Las reposiciones no cuentan, y una caída enorme de un solo día se toma
         como ajuste de inventario del proveedor.
       </p>
+
+      <CambiosPrecio />
 
       <div className="card ganadores-filtros">
         <label>
