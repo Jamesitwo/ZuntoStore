@@ -2034,6 +2034,16 @@ export function crearDropiNavegador(config = {}) {
             (ficha.texto ? `. Se ve: "${ficha.texto.slice(0, 120)}"` : ""),
         };
       }
+      // precio del proveedor que muestra la ficha: para avisar si cambio
+      // (no frena nada; solo se informa)
+      if (typeof datos.alPrecio === "function") {
+        try {
+          const precio = montoDeTexto(await p.locator('[data-cy="product-info-price"]').first().innerText({ timeout: 3000 }));
+          if (precio > 0) await datos.alPrecio({ productoUrl: datos.productoUrl, precio });
+        } catch {
+          /* sin precio visible: no pasa nada */
+        }
+      }
       const btnAbrir = p.locator('[data-cy="send-to-client-button"]');
       // sin stock, Dropi deja el boton «Enviar al cliente» deshabilitado:
       // reintentar no sirve hasta que el proveedor reponga

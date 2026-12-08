@@ -52,3 +52,18 @@ test("cambio de precio de un producto que vendemos: alerta y aviso; los demás n
   assert.equal(a.lista({ todas: true }).alertas.length, 2);
   assert.deepEqual([...a.vigilados()].sort(), [111, 222]);
 });
+
+test("precio visto al subir un pedido: el primero se aprende, un cambio alerta una sola vez", async () => {
+  const { a, avisos } = armar();
+  const url = "https://app.dropi.co/dashboard/product-details/111/taladro";
+  assert.equal(await a.registrar({ productoUrl: url, precio: 35000, pedido: 2901 }), null);
+  assert.equal(await a.registrar({ productoUrl: url, precio: 35000, pedido: 2902 }), null, "mismo precio: nada");
+  const al = await a.registrar({ productoUrl: url, precio: 39000, pedido: 2903 });
+  assert.deepEqual([al.nombre, al.antes, al.ahora, al.cambio, al.origen, al.pedido], ["Taladro", 35000, 39000, 11.4, "subida", "2903"]);
+  assert.equal(avisos.length, 1);
+  assert.match(avisos[0].detalle, /Taladro \(111\) cambió de precio en Dropi: \$35\.000 → \$39\.000 \(\+11\.4%\), visto al subir el pedido 2903/);
+  // el siguiente pedido con el precio nuevo ya no avisa
+  assert.equal(await a.registrar({ productoUrl: url, precio: 39000, pedido: 2904 }), null);
+  assert.equal(avisos.length, 1);
+  assert.equal(a.lista().alertas.length, 1);
+});

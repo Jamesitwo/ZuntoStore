@@ -19,6 +19,8 @@ interface CambioPrecio {
   desde: string;
   dia: string;
   visto: boolean;
+  origen?: "subida";
+  pedido?: string;
 }
 
 const pesos = (n: number | null | undefined) => (typeof n === "number" ? `$${Math.round(n).toLocaleString("es-CO").replace(/,/g, ".")}` : "—");
@@ -26,14 +28,12 @@ const pesos = (n: number | null | undefined) => (typeof n === "number" ? `$${Mat
 export function CambiosPrecio({ compacto = false }: { compacto?: boolean }) {
   const toast = useToast();
   const [lista, setLista] = useState<CambioPrecio[] | null>(null);
-  const [vigilados, setVigilados] = useState(0);
   const [ultimoDia, setUltimoDia] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
   const cargar = useCallback(() => {
     void backendSuave<{ ok: boolean; alertas?: CambioPrecio[]; vigilados?: number; ultimoDia?: string }>("/api/catalogo/precios").then((r) => {
       setLista(r?.ok ? r.alertas ?? [] : []);
-      setVigilados(r?.vigilados ?? 0);
       setUltimoDia(r?.ultimoDia || null);
     });
   }, []);
@@ -65,9 +65,9 @@ export function CambiosPrecio({ compacto = false }: { compacto?: boolean }) {
       </div>
       {!lista.length ? (
         <p className="muted small" style={{ margin: 0 }}>
-          Ningún cambio de precio pendiente. Cada noche, con la revisión del catálogo de Dropi, se compara el precio de los {vigilados || ""}{" "}
-          productos del Google Sheets{ultimoDia ? ` (última revisión: ${ultimoDia})` : ""}; si un proveedor lo cambia, aparece aquí y te llega
-          el aviso por Lucid Bot.
+          Ningún cambio de precio pendiente. Cada vez que la subida de pedidos abre un producto en Dropi se lee su precio de proveedor
+          (y también en la revisión nocturna del catálogo, si está activa{ultimoDia ? `; última: ${ultimoDia}` : ""}). Si un proveedor lo
+          cambia, aparece aquí y te llega el aviso por Lucid Bot.
         </p>
       ) : (
         <div className="cambios-lista">
@@ -79,6 +79,7 @@ export function CambiosPrecio({ compacto = false }: { compacto?: boolean }) {
                   <strong>{a.nombre}</strong>
                   <span className="muted small">
                     ID Dropi {a.id} · entre el {a.desde} y el {a.dia}
+                    {a.origen === "subida" ? ` · visto al subir ${a.pedido ? `el pedido ${a.pedido}` : "un pedido"}` : " · revisión del catálogo"}
                     {a.sugeridoAntes !== a.sugeridoAhora && a.sugeridoAhora ? ` · sugerido ${pesos(a.sugeridoAntes)} → ${pesos(a.sugeridoAhora)}` : ""}
                   </span>
                 </div>

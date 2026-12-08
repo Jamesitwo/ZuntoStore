@@ -73,6 +73,7 @@ function armar(overrides = {}) {
     buscarOficinasInter: overrides.buscarOficinasInter,
     intentos: overrides.intentos,
     programados: overrides.programados,
+    alPrecioDropi: overrides.alPrecioDropi,
     etiquetas: overrides.etiquetas,
     asignacion: overrides.asignacion,
   });
@@ -1928,5 +1929,23 @@ test("reintentar agotados MIENTRAS corre una vuelta: la vuelta no los vuelve a d
   await new Promise((r) => setTimeout(r, 100));
   assert.equal(s.agotados().length, 0, "ninguno quedo agotado");
   for (const k of ["1", "2", "3"]) assert.match(s.estadoPedido(k).accion, /^subido/, `pedido ${k}`);
+  fs.rmSync(ruta, { force: true });
+});
+
+test("la subida pasa el precio de la ficha de Dropi al vigilante de precios", async () => {
+  const vistos = [];
+  const { s, ruta } = armar({
+    pedidos: [{ id: 1, EstadoPedido: 0, completo: COMPLETO }],
+    alPrecioDropi: async (info) => vistos.push(info),
+    respuestaDropi: async (datos) => {
+      await datos.alPrecio?.({ productoUrl: datos.productoUrl, precio: 41000 });
+      return { ok: true, creado: true, seguro: true };
+    },
+  });
+  s.configurar({ automatico: true, dryRun: false });
+  await s.tick({ forzar: true });
+  assert.equal(vistos.length, 1);
+  assert.equal(vistos[0].precio, 41000);
+  assert.match(vistos[0].productoUrl, /dropi\.test/);
   fs.rmSync(ruta, { force: true });
 });

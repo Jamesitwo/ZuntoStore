@@ -721,6 +721,8 @@ export function crearSubidaAutomatica({
   programados = null,
   // etiquetas de pedidos (crearEtiquetas): la del motivo cuando no se sube
   etiquetas = null,
+  // precio del proveedor visto en la ficha de Dropi (alertas de cambio de precio)
+  alPrecioDropi = null,
 }) {
   let numeroVuelta = 0;
   let timer = null;
@@ -1702,6 +1704,15 @@ export function crearSubidaAutomatica({
                 ...(x.varianteDropi ? { varianteDropi: x.varianteDropi, varianteDropiNombre: x.varianteDropiNombre ?? "" } : {}),
               })),
               soloPreparar: c.dryRun === true,
+              // el precio de la ficha: si cambio, se avisa (no frena nada)
+              ...(alPrecioDropi
+                ? {
+                    alPrecio: ({ productoUrl: u, precio }) => {
+                      const linea = (resumen?.productos ?? []).find((x, i) => (urls[i] ?? productoUrl) === u);
+                      return alPrecioDropi({ productoUrl: u, precio, nombre: linea?.nombre ?? "", pedido: p?.idPedido ?? id });
+                    },
+                  }
+                : {}),
             });
           } catch (e) {
             const detalleError = e?.message ?? String(e);

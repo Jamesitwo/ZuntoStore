@@ -1,5 +1,7 @@
 // Vigilante de precios de Dropi: el proveedor a veces sube (o baja) el precio
-// sin avisar. Despues de cada foto nocturna del catalogo se compara el precio
+// sin avisar. Cada vez que la subida de pedidos abre la ficha de un producto
+// en Dropi se lee su precio (registrar), y despues de cada foto nocturna del
+// catalogo (si esta activa) tambien se compara el precio
 // de los productos que vendemos (los del Google Sheets) con el ultimo que se
 // conocia y, si cambio, queda una alerta en el panel y se avisa al admin por
 // Lucid Bot. SOLO alerta: no cambia nada en LucidSales ni en Dropi.
@@ -128,8 +130,74 @@ export function crearAlertasPrecio({ ruta, catalogo, productosDropi, notificar =
     }
   }
 
+  /** Hoy en Bogota (AAAA-MM-DD). */
+  const hoy = () => new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice(0, 10);
+
+  /**
+   * Precio visto en la ficha de Dropi al subir un pedido. Si es distinto del
+   * ultimo conocido: alerta y aviso (una vez por cambio).
+   * -> la alerta nueva | null
+   */
+  async function registrar({ productoUrl = "", idDropi = null, precio, nombre = "", pedido = null } = {}) {
+    const id = String(idDropi ?? String(productoUrl).match(/product-details\/(\d+)/)?.[1] ?? "").replace(/\D/g, "");
+    const valor = Math.round(Number(precio) || 0);
+    if (!id || !(valor > 0)) return null;
+    const d = leer();
+    const antes = d.conocidos[id];
+    const dia = hoy();
+    d.conocidos[id] = { precio: valor, sugerido: antes?.sugerido ?? null, dia, nombre: nombre || antes?.nombre || "" };
+    if (!antes || !(antes.precio > 0) || antes.precio === valor) {
+      guardar(d);
+      return null;
+    }
+    let nombreFinal = nombre || antes.nombre || "";
+    if (!nombreFinal) {
+      try {
+        nombreFinal = (await productosDropi?.cargar?.())?.get(id)?.nombre || "";
+      } catch {
+        /* sin sheet */
+      }
+    }
+    const alerta = {
+      clave: `${id}:${valor}:${dia}`,
+      id,
+      nombre: nombreFinal || `Producto ${id}`,
+      antes: antes.precio,
+      ahora: valor,
+      cambio: Math.round(((valor - antes.precio) / antes.precio) * 1000) / 10,
+      sugeridoAntes: antes.sugerido ?? null,
+      sugeridoAhora: antes.sugerido ?? null,
+      desde: antes.dia,
+      dia,
+      visto: false,
+      origen: "subida",
+      ...(pedido ? { pedido: String(pedido) } : {}),
+    };
+    if (d.alertas.some((a) => a.clave === alerta.clave)) {
+      guardar(d);
+      return null;
+    }
+    d.alertas = [alerta, ...d.alertas].slice(0, MAX_ALERTAS);
+    guardar(d);
+    log.log?.(`[precios] ${alerta.nombre} (${id}): ${pesos(alerta.antes)} -> ${pesos(alerta.ahora)} (visto al subir un pedido)`);
+    if (notificar) {
+      try {
+        await notificar({
+          pedido: null,
+          resultado: "cambio de precio",
+          via: "Dropi",
+          detalle: `${alerta.nombre} (${id}) cambió de precio en Dropi: ${pesos(alerta.antes)} → ${pesos(alerta.ahora)} (${alerta.cambio > 0 ? "+" : ""}${alerta.cambio}%), visto al subir ${pedido ? `el pedido ${pedido}` : "un pedido"}`,
+        });
+      } catch (e) {
+        log.warn?.("[precios] no se pudo avisar por Lucid Bot:", e?.message ?? e);
+      }
+    }
+    return alerta;
+  }
+
   return {
     revisar,
+    registrar,
     iniciar,
     actualizarVigilados,
     vigilados: () => vigilados,

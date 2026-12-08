@@ -156,6 +156,7 @@ export function crearServiciosCuenta({ cuenta, config, inter, turnoDropi = null 
     intentos: registroIntentos,
     programados,
     etiquetas,
+    alPrecioDropi: (info) => alertasPrecio?.registrar(info),
   });
   // foto diaria del catalogo de Dropi (agente de productos ganadores): usa
   // el token de la sesion de esta cuenta, leido en su turno del navegador

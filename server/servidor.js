@@ -1520,6 +1520,8 @@ export function crearManejador({
           // sin validar: siempre con seguro
           seguro: forzar ? true : (cuerpo?.insurance ?? config.DROPI_SEGURO),
           tipoPago: resumen?.tipoPago,
+          // precio de la ficha de Dropi: si cambio, se avisa (no frena nada)
+          ...(alertasPrecio ? { alPrecio: ({ productoUrl: u, precio }) => alertasPrecio.registrar({ productoUrl: u, precio, pedido: id }) } : {}),
           productos: cuerpo?.productos?.length
             ? cuerpo.productos
             : (varias ? resumen.productos : [linea]).map((lp, i) => ({
