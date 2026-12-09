@@ -214,6 +214,8 @@ const EQUIVALENTES_UBICACION = [
   ["la cruzada remedios", "la cruzada", "cruzada", "cruzada remedios", "la cruzada de remedios"],
   // La Apartada (Córdoba): en Dropi es "La Apartada Y La Frontera"
   ["la apartada y la frontera", "la apartada", "apartada", "la apartada la frontera"],
+  // Bahía Solano (Chocó): en Dropi es "Bahia Solano Mutis" (su cabecera es Ciudad Mutis)
+  ["bahia solano mutis", "bahia solano", "ciudad mutis", "mutis", "bahia solano ciudad mutis"],
 ];
 
 /** Apellido para el formulario de Dropi: si no hay, el nombre otra vez. */

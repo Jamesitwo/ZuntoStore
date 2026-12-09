@@ -846,3 +846,9 @@ test("sin apellido: en Dropi va el nombre otra vez", async () => {
   assert.equal(apellidoParaDropi("Yeison", undefined), "Yeison");
   assert.equal(apellidoParaDropi("Ana", "Pérez Gómez"), "Pérez Gómez");
 });
+
+test("Bahía Solano en Dropi es Bahia Solano Mutis", () => {
+  assert.equal(coincideUbicacion("Bahia Solano Mutis", variantesUbicacion("Bahía Solano"), "Chocó"), true);
+  assert.equal(coincideUbicacion("Bahia Solano Mutis", variantesUbicacion("Ciudad Mutis"), "Chocó"), true);
+  assert.equal(coincideUbicacion("Bahia Solano Mutis", variantesUbicacion("Quibdó"), "Chocó"), false);
+});
