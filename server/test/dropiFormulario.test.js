@@ -852,3 +852,9 @@ test("Bahía Solano en Dropi es Bahia Solano Mutis", () => {
   assert.equal(coincideUbicacion("Bahia Solano Mutis", variantesUbicacion("Ciudad Mutis"), "Chocó"), true);
   assert.equal(coincideUbicacion("Bahia Solano Mutis", variantesUbicacion("Quibdó"), "Chocó"), false);
 });
+
+test("Armenia Mantequilla (Antioquia) en Dropi es ARMENIA", () => {
+  assert.equal(coincideUbicacion("ARMENIA", variantesUbicacion("Armenia Mantequilla"), "Antioquia"), true);
+  assert.equal(coincideUbicacion("ARMENIA", variantesUbicacion("Armenia"), "Quindío"), true);
+  assert.equal(coincideUbicacion("Medellín", variantesUbicacion("Armenia Mantequilla"), "Antioquia"), false);
+});

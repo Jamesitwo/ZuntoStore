@@ -216,6 +216,8 @@ const EQUIVALENTES_UBICACION = [
   ["la apartada y la frontera", "la apartada", "apartada", "la apartada la frontera"],
   // Bahía Solano (Chocó): en Dropi es "Bahia Solano Mutis" (su cabecera es Ciudad Mutis)
   ["bahia solano mutis", "bahia solano", "ciudad mutis", "mutis", "bahia solano ciudad mutis"],
+  // Armenia (Antioquia), conocida como "Armenia Mantequilla": en Dropi es "ARMENIA"
+  ["armenia", "armenia mantequilla", "armenia antioquia"],
 ];
 
 /** Apellido para el formulario de Dropi: si no hay, el nombre otra vez. */
