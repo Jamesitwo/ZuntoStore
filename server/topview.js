@@ -23,6 +23,8 @@ export const DEFECTOS_TOPVIEW = {
  */
 export const MODELOS_VIDEO = [
   { id: "Seedance 2.5", resoluciones: [480, 720, 1080], duracion: [4, 30] },
+  // Alibaba (HappyHorse + Wan), en TopView desde el 8/12/2026: hasta 45 s
+  { id: "HappyWan", resoluciones: [480, 720, 1080], duracion: [3, 45] },
   { id: "Seedance 2.5 Flash", resoluciones: [480, 720], duracion: [4, 30] },
   { id: "Seedance 2.0", resoluciones: [480, 720, 1080], duracion: [4, 15] },
   { id: "Seedance 2.0 Mini", resoluciones: [480, 720], duracion: [4, 15] },
