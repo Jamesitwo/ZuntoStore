@@ -18,11 +18,52 @@ const PROMPT_MAX = 20000;
 
 /** Proveedores compatibles con la API de OpenAI (/chat/completions). */
 export const PROVEEDORES_LLM = {
-  openai: { nombre: "OpenAI", base: "https://api.openai.com/v1", modelo: "gpt-6-luna" },
-  gemini: { nombre: "Google Gemini", base: "https://generativelanguage.googleapis.com/v1beta/openai", modelo: "gemini-2.5-flash" },
-  groq: { nombre: "Groq", base: "https://api.groq.com/openai/v1", modelo: "llama-3.3-70b-versatile" },
-  deepseek: { nombre: "DeepSeek", base: "https://api.deepseek.com/v1", modelo: "deepseek-chat" },
-  openrouter: { nombre: "OpenRouter", base: "https://openrouter.ai/api/v1", modelo: "openai/gpt-6-luna" },
+  // modelos: los que se ofrecen en la lista del panel (siempre se puede
+  // escribir otro). Precios por millón de tokens (entrada / salida), dic. 2026.
+  openai: {
+    nombre: "OpenAI",
+    base: "https://api.openai.com/v1",
+    modelo: "gpt-6-luna",
+    modelos: [
+      { id: "gpt-6-luna", nombre: "gpt-6-luna · el más barato ($0.10 / $0.50) · recomendado" },
+      { id: "gpt-5.4-mini", nombre: "gpt-5.4-mini · reemplazo oficial de gpt-5-mini, más caro" },
+      { id: "gpt-5.6-terra", nombre: "gpt-5.6-terra · más capaz, más caro" },
+      { id: "gpt-6.1-terra", nombre: "gpt-6.1-terra · más capaz, más caro" },
+    ],
+  },
+  gemini: {
+    nombre: "Google Gemini",
+    base: "https://generativelanguage.googleapis.com/v1beta/openai",
+    modelo: "gemini-2.5-flash",
+    modelos: [
+      { id: "gemini-2.5-flash-lite", nombre: "gemini-2.5-flash-lite · barato ($0.10 / $0.40)" },
+      { id: "gemini-2.5-flash", nombre: "gemini-2.5-flash ($0.30 / $2.50)" },
+    ],
+  },
+  groq: {
+    nombre: "Groq",
+    base: "https://api.groq.com/openai/v1",
+    modelo: "llama-3.3-70b-versatile",
+    modelos: [{ id: "llama-3.3-70b-versatile", nombre: "llama-3.3-70b-versatile" }],
+  },
+  deepseek: {
+    nombre: "DeepSeek",
+    base: "https://api.deepseek.com/v1",
+    modelo: "deepseek-chat",
+    modelos: [
+      { id: "deepseek-chat", nombre: "deepseek-chat" },
+      { id: "deepseek-flash", nombre: "deepseek-flash · barato ($0.15 / $0.60 fuera de horas pico)" },
+    ],
+  },
+  openrouter: {
+    nombre: "OpenRouter",
+    base: "https://openrouter.ai/api/v1",
+    modelo: "openai/gpt-6-luna",
+    modelos: [
+      { id: "openai/gpt-6-luna", nombre: "openai/gpt-6-luna" },
+      { id: "openai/gpt-5.4-mini", nombre: "openai/gpt-5.4-mini" },
+    ],
+  },
 };
 
 function enmascarar(clave) {

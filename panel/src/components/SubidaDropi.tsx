@@ -256,6 +256,8 @@ export function SubidaDropi() {
   const [sesion, setSesion] = useState<any>(null);
   const [llm, setLlm] = useState<any>(null);
   const [llmForm, setLlmForm] = useState<{ proveedor: string; base: string; modelo: string }>({ proveedor: "openai", base: "", modelo: "" });
+  // modelo escrito a mano (no esta en la lista del proveedor)
+  const [llmModeloOtro, setLlmModeloOtro] = useState(false);
   const [llmKey, setLlmKey] = useState("");
   const [llmOcupado, setLlmOcupado] = useState<"" | "guardar" | "probar" | "borrar">("");
   const [llmPrueba, setLlmPrueba] = useState<{ ok: boolean; msg: string } | null>(null);
@@ -753,6 +755,7 @@ export function SubidaDropi() {
                   const prov = e.target.value;
                   const p = llm.proveedores?.[prov];
                   setLlmForm((f) => ({ proveedor: prov, base: p?.base ?? f.base, modelo: p?.modelo ?? f.modelo }));
+                  setLlmModeloOtro(false);
                   setLlmPrueba(null);
                 }}
               >
@@ -775,12 +778,50 @@ export function SubidaDropi() {
             ) : null}
             <div className="field">
               <label htmlFor="llm-modelo">Modelo</label>
-              <input
-                id="llm-modelo"
-                value={llmForm.modelo}
-                onChange={(e) => setLlmForm((f) => ({ ...f, modelo: e.target.value }))}
-                placeholder="gpt-5-mini"
-              />
+              {(() => {
+                const lista: Array<{ id: string; nombre: string }> = llm.proveedores?.[llmForm.proveedor]?.modelos ?? [];
+                const enLista = lista.some((m) => m.id === llmForm.modelo);
+                const otro = !lista.length || llmModeloOtro || (Boolean(llmForm.modelo) && !enLista);
+                return (
+                  <>
+                    {lista.length ? (
+                      <select
+                        id="llm-modelo"
+                        value={otro ? "__otro" : llmForm.modelo}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setLlmPrueba(null);
+                          if (v === "__otro") {
+                            setLlmModeloOtro(true);
+                            return;
+                          }
+                          setLlmModeloOtro(false);
+                          setLlmForm((f) => ({ ...f, modelo: v }));
+                        }}
+                      >
+                        {lista.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.nombre}
+                          </option>
+                        ))}
+                        <option value="__otro">Otro (escribir el nombre)…</option>
+                      </select>
+                    ) : null}
+                    {otro ? (
+                      <input
+                        id={lista.length ? "llm-modelo-otro" : "llm-modelo"}
+                        style={lista.length ? { marginTop: 6 } : undefined}
+                        value={llmForm.modelo}
+                        onChange={(e) => setLlmForm((f) => ({ ...f, modelo: e.target.value }))}
+                        placeholder="nombre exacto del modelo"
+                      />
+                    ) : null}
+                    {llmForm.modelo && !enLista && lista.length ? (
+                      <p className="campo-ayuda">Este modelo no está en la lista: dale «Probar» antes de guardar (puede estar retirado).</p>
+                    ) : null}
+                  </>
+                );
+              })()}
             </div>
             <div className="field">
               <label htmlFor="llm-key">API key</label>
