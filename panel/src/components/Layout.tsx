@@ -9,6 +9,7 @@ import { useEtiquetaTienda } from "../lib/tiendas";
 const NAV: Array<{ to: string; label: string; icon: string; permiso?: Seccion | Seccion[] }> = [
   { to: "/", label: "Inicio", icon: "home" },
   { to: "/pedidos", label: "Pedidos", icon: "orders", permiso: "pedidos" },
+  { to: "/novedades", label: "Novedades", icon: "shipping", permiso: "pedidos" },
   { to: "/productos", label: "Productos", icon: "products", permiso: "productos" },
   { to: "/clientes", label: "Clientes", icon: "customers", permiso: "clientes" },
   { to: "/metricas", label: "Métricas", icon: "metrics", permiso: "metricas" },

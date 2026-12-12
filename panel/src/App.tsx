@@ -14,6 +14,7 @@ import { MetricasPage } from "./pages/MetricasPage";
 import { AnunciosPage } from "./pages/AnunciosPage";
 import { CreadorPage } from "./pages/CreadorPage";
 import { GanadoresPage } from "./pages/GanadoresPage";
+import { NovedadesPage } from "./pages/NovedadesPage";
 import { AjustesPage } from "./pages/AjustesPage";
 
 /**
@@ -115,6 +116,14 @@ export default function App() {
           element={
             <Permitido seccion="rentabilidad" muestra="Creador IA">
               <CreadorPage />
+            </Permitido>
+          }
+        />
+        <Route
+          path="/novedades"
+          element={
+            <Permitido seccion="pedidos" muestra="Novedades">
+              <NovedadesPage />
             </Permitido>
           }
         />

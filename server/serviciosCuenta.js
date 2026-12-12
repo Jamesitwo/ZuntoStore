@@ -28,6 +28,7 @@ import { crearEtiquetas } from "./etiquetas.js";
 import { crearCatalogoDropi } from "./catalogoDropi.js";
 import { crearAlertasPrecio } from "./alertasPrecio.js";
 import { crearDropiOrdenes } from "./dropiOrdenes.js";
+import { crearNovedadesDropi } from "./novedadesDropi.js";
 import { crearBotsTienda } from "./botsTienda.js";
 
 /**
@@ -180,6 +181,12 @@ export function crearServiciosCuenta({ cuenta, config, inter, turnoDropi = null 
     productosDropi,
     notificar: (a) => lucidBotContactos.notificar(a),
   });
+  // novedades de Dropi (ordenes en NOVEDAD): se traen cada 2 h
+  const novedades = crearNovedadesDropi({
+    ruta: path.join(config.CATALOGO_DIR, "novedades.json"),
+    obtenerSesion: () =>
+      turnoDropi ? turnoDropi(cuenta.id, navPropio, () => navPropio.leerSesionApi()) : navPropio.leerSesionApi(),
+  });
   // clave de la API de ESTA cuenta (la variable API_KEY solo vale para la 1)
   const apiKeys = crearApiKeys({ ruta: config.APIKEY_CONFIG, claveEnv: config.API_KEY });
   // cuando llega un pedido, su id se guarda en el contacto de Lucid Bot
@@ -219,6 +226,7 @@ export function crearServiciosCuenta({ cuenta, config, inter, turnoDropi = null 
     auditoria,
     catalogo,
     alertasPrecio,
+    novedades,
     botsTienda,
     /** Arranca los trabajos automaticos (cada uno mira si esta encendido). */
     arrancar() {
@@ -228,6 +236,7 @@ export function crearServiciosCuenta({ cuenta, config, inter, turnoDropi = null 
       catalogo.arrancar();
       // los ids del sheet, para que la foto nocturna guarde su precio
       void alertasPrecio.iniciar();
+      novedades.arrancar(120);
       botsTienda.arrancar();
     },
     detener() {
@@ -235,6 +244,7 @@ export function crearServiciosCuenta({ cuenta, config, inter, turnoDropi = null 
       subidaAuto.detener();
       pedidosLucidBot.detener();
       catalogo.detener();
+      novedades.detener();
       botsTienda.detener();
     },
   };

@@ -143,6 +143,7 @@ export function crearManejador({
   catalogo = null,
   // cambios de precio en Dropi de los productos que vendemos (crearAlertasPrecio)
   alertasPrecio = null,
+  novedades = null,
   // segunda tienda en otro Lucid Bot (crearBotsTienda)
   botsTienda = null,
   // archivos publicos subidos desde el panel (crearArchivosPublicos)
@@ -2024,6 +2025,26 @@ export function crearManejador({
         return;
       }
       throw new ErrorApi(404, "Ruta del catálogo no encontrada");
+    }
+
+    // ---- novedades de Dropi ----
+    // GET  /api/novedades              lista (abiertas primero, por urgencia)
+    // POST /api/novedades/sincronizar  las trae ya de Dropi
+    if (ruta === "/api/novedades" || ruta === "/api/novedades/sincronizar") {
+      autorizar(req);
+      if (!novedades) throw new ErrorApi(503, "Las novedades no están disponibles");
+      if (req.method === "GET" && ruta === "/api/novedades") {
+        json(res, 200, novedades.lista());
+        return;
+      }
+      if (req.method === "POST" && ruta === "/api/novedades/sincronizar") {
+        try {
+          json(res, 200, await novedades.sincronizar());
+        } catch (e) {
+          json(res, 200, { ok: false, detalle: e?.message ?? String(e) });
+        }
+        return;
+      }
     }
 
     // ---- POST /api/subida/dropi-ordenes ----
