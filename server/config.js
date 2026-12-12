@@ -109,7 +109,7 @@ export function cargarConfig(env = process.env) {
      */
     LLM_API_KEY: String(g("LLM_API_KEY", "")),
     LLM_BASE: String(g("LLM_BASE", "https://api.openai.com/v1")).replace(/\/+$/, ""),
-    LLM_MODELO: String(g("LLM_MODELO", "gpt-5-mini")),
+    LLM_MODELO: String(g("LLM_MODELO", "gpt-6-luna")),
     // los modelos de razonamiento (gpt-5*) tardan: 90 s de margen
     LLM_TIMEOUT_MS: Number(g("LLM_TIMEOUT_MS", "90000")) || 90000,
     /** API key / proveedor / modelo guardados desde el panel (JSON, 600). */

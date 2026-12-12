@@ -18,11 +18,11 @@ const PROMPT_MAX = 20000;
 
 /** Proveedores compatibles con la API de OpenAI (/chat/completions). */
 export const PROVEEDORES_LLM = {
-  openai: { nombre: "OpenAI", base: "https://api.openai.com/v1", modelo: "gpt-5-mini" },
+  openai: { nombre: "OpenAI", base: "https://api.openai.com/v1", modelo: "gpt-6-luna" },
   gemini: { nombre: "Google Gemini", base: "https://generativelanguage.googleapis.com/v1beta/openai", modelo: "gemini-2.5-flash" },
   groq: { nombre: "Groq", base: "https://api.groq.com/openai/v1", modelo: "llama-3.3-70b-versatile" },
   deepseek: { nombre: "DeepSeek", base: "https://api.deepseek.com/v1", modelo: "deepseek-chat" },
-  openrouter: { nombre: "OpenRouter", base: "https://openrouter.ai/api/v1", modelo: "openai/gpt-5-mini" },
+  openrouter: { nombre: "OpenRouter", base: "https://openrouter.ai/api/v1", modelo: "openai/gpt-6-luna" },
 };
 
 function enmascarar(clave) {
@@ -96,7 +96,7 @@ export function crearConfigLLM({ ruta, config }) {
       apiKeyVista: enmascarar(config.LLM_API_KEY),
       proveedor: proveedorDeBase(base),
       base,
-      modelo: String(config.LLM_MODELO || "gpt-5-mini"),
+      modelo: String(config.LLM_MODELO || "gpt-6-luna"),
       origen: config.LLM_API_KEY ? (keyEnDisco() ? "panel" : ".env") : null,
       // instrucciones de la IA: las guardadas o las predeterminadas
       prompt: String(config.LLM_PROMPT || "").trim() || PROMPT_DEFECTO,
@@ -150,7 +150,7 @@ export function crearConfigLLM({ ruta, config }) {
     return {
       apiKey: n.apiKey ?? config.LLM_API_KEY,
       base: n.base ?? (config.LLM_BASE || PROVEEDORES_LLM.openai.base),
-      modelo: n.modelo ?? (config.LLM_MODELO || "gpt-5-mini"),
+      modelo: n.modelo ?? (config.LLM_MODELO || "gpt-6-luna"),
     };
   }
 
@@ -180,7 +180,7 @@ export function crearConfigLLM({ ruta, config }) {
               // la key solo se guarda si vino del panel (no se copia la del .env)
               ...(keyDelPanel() ? { apiKey: config.LLM_API_KEY } : {}),
               base: config.LLM_BASE || PROVEEDORES_LLM.openai.base,
-              modelo: config.LLM_MODELO || "gpt-5-mini",
+              modelo: config.LLM_MODELO || "gpt-6-luna",
               ...(config.LLM_PROMPT ? { prompt: config.LLM_PROMPT } : {}),
               actualizado: new Date().toISOString(),
             },

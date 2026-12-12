@@ -566,7 +566,7 @@ export async function pedirConBusquedaOpenAI({ base, modelo, apiKey, sistema, us
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
-        model: modelo || "gpt-5-mini",
+        model: modelo || "gpt-6-luna",
         instructions: sistema,
         input: `${usuario}\n\nResponde SOLO con el JSON, sin texto antes ni después.`,
         tools: [{ type: "web_search" }],
@@ -600,7 +600,7 @@ export async function pedirPlanIA({ base, modelo, apiKey, sistema, usuario, fetc
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
-        model: modelo || "gpt-5-mini",
+        model: modelo || "gpt-6-luna",
         response_format: { type: "json_object" },
         messages: [
           { role: "system", content: sistema },

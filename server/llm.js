@@ -63,7 +63,7 @@ const CLAVES_EVIDENCIA = ["producto", "cantidad", "precioAcordado", "direccion",
 export function esModeloRazonamiento(modelo, base = "") {
   const m = String(modelo ?? "").toLowerCase().replace(/^openai\//, "");
   const b = String(base ?? "");
-  return /^(gpt-5|o1|o3|o4)/.test(m) && (/openai\.com/.test(b) || /openrouter\.ai/.test(b) || !b);
+  return /^(gpt-5|gpt-6|o1|o3|o4)/.test(m) && (/openai\.com/.test(b) || /openrouter\.ai/.test(b) || !b);
 }
 
 /** Salida cuando la IA no respondio (timeout, HTTP, JSON roto): no es el chat. */
@@ -150,7 +150,7 @@ export function crearExtractorLLM(config = {}) {
     // se leen en cada llamada: la clave, el proveedor y el modelo se pueden
     // cambiar desde el panel sin reiniciar el servidor
     const base = String(config.LLM_BASE || DEFECTO_BASE).replace(/\/+$/, "");
-    const modelo = String(config.LLM_MODELO || "gpt-5-mini");
+    const modelo = String(config.LLM_MODELO || "gpt-6-luna");
     const apiKey = String(config.LLM_API_KEY ?? "");
     const timeout = Number(config.LLM_TIMEOUT_MS ?? 90000) || 90000;
     if (!apiKey) {
@@ -263,9 +263,9 @@ export async function probarLLM({ base, modelo, apiKey, timeoutMs = 30000, fetch
       signal: ctl.signal,
       headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
-        model: modelo || "gpt-5-mini",
+        model: modelo || "gpt-6-luna",
         response_format: { type: "json_object" },
-        ...(esModeloRazonamiento(modelo || "gpt-5-mini", base) ? { reasoning_effort: "low" } : {}),
+        ...(esModeloRazonamiento(modelo || "gpt-6-luna", base) ? { reasoning_effort: "low" } : {}),
         messages: [{ role: "user", content: 'Responde solo este JSON: {"ok": true}' }],
       }),
     });
