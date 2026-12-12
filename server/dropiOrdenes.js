@@ -1,9 +1,10 @@
 // Ordenes ya creadas en Dropi, por la API que usa app.dropi.co (con el token
 // de la sesion del servidor):
 //   GET  https://api.dropi.co/api/orders/myorders/v2/{id}   detalle
-//   POST https://api.dropi.co/api/orders/myorder/masive     cambio de estado
-//        [{ id, status: "CANCELADO", reasonComment }]       (el mismo que usa
-//        «Cambiar estado» de Mis Pedidos para el dropshipper)
+//   PUT  https://api.dropi.co/api/orders/myorders/{id}       cancelar
+//        { status: "CANCELADO", reasonComment: "Otros: <motivo>" }
+//        (exactamente lo que manda «Cancelar órdenes» de Mis Pedidos al
+//        elegir «Otros» y escribir el motivo; visto el 11/12/2026)
 // Solo se cancelan las que estan PENDIENTE: con guia generada Dropi no deja.
 export const API_DROPI = "https://api.dropi.co/api";
 
@@ -85,9 +86,10 @@ export function crearDropiOrdenes({ obtenerSesion, fetchImpl = (...a) => fetch(.
     const s = sesion ?? (await sesionOk());
     const k = Number(String(id ?? "").replace(/\D/g, ""));
     if (!k) return { ok: false, motivo: "id inválido" };
-    const r = await llamar(s, "/orders/myorder/masive", {
-      method: "POST",
-      body: [{ id: k, status: "CANCELADO", reasonComment: String(motivo || "Cancelada desde Zunto").slice(0, 200) }],
+    const texto = String(motivo || "Cancelada desde Zunto").replace(/\s+/g, " ").trim().slice(0, 190);
+    const r = await llamar(s, `/orders/myorders/${k}`, {
+      method: "PUT",
+      body: { status: "CANCELADO", reasonComment: `Otros: ${texto}` },
     });
     if (r.auth) return { ok: false, motivo: "la sesión de Dropi venció", auth: true };
     if (r.error) return { ok: false, motivo: r.error };

@@ -12,8 +12,10 @@ function falso(ordenes) {
       const o = ordenes[id];
       return o ? resp({ isSuccess: true, objects: { id: Number(id), ...o } }) : resp({ isSuccess: false, message: "Esta orden no le pertenece" });
     }
-    if (url.endsWith("/orders/myorder/masive")) {
-      for (const x of JSON.parse(op.body)) if (ordenes[x.id] && esCancelable(ordenes[x.id].status)) ordenes[x.id].status = x.status;
+    const put = url.match(/\/orders\/myorders\/(\d+)$/);
+    if (put && op.method === "PUT") {
+      const x = JSON.parse(op.body);
+      if (ordenes[put[1]] && esCancelable(ordenes[put[1]].status)) ordenes[put[1]].status = x.status;
       return resp({ isSuccess: true, message: "ok" });
     }
     return resp({}, 404);
@@ -36,8 +38,9 @@ test("órdenes de Dropi: detalle, cancelar solo pendientes y confirmar leyendo o
   assert.equal((await d.detalle(999)).motivo, "Esta orden no le pertenece");
   assert.deepEqual(await d.cancelar(100, "prueba"), { ok: true, motivo: "ok" });
   assert.equal(ordenes[100].status, "CANCELADO");
-  const body = JSON.parse(llamadas.find((l) => l.url.endsWith("masive")).op.body);
-  assert.deepEqual(body, [{ id: 100, status: "CANCELADO", reasonComment: "prueba" }]);
+  const llamada = llamadas.find((l) => l.op.method === "PUT");
+  assert.match(llamada.url, /\/orders\/myorders\/100$/);
+  assert.deepEqual(JSON.parse(llamada.op.body), { status: "CANCELADO", reasonComment: "Otros: prueba" });
   // con guia: Dropi la deja igual -> no se da por cancelada
   const r = await d.cancelar(200);
   assert.equal(r.ok, false);
