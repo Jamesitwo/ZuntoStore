@@ -1949,3 +1949,25 @@ test("la subida pasa el precio de la ficha de Dropi al vigilante de precios", as
   assert.match(vistos[0].productoUrl, /dropi\.test/);
   fs.rmSync(ruta, { force: true });
 });
+
+test("si la IA no responde: no gasta intentos y avisa una sola vez", async () => {
+  const avisos = [];
+  const { s, ruta } = armar({
+    pedidos: [
+      { id: 1, EstadoPedido: 0, completo: COMPLETO },
+      { id: 2, EstadoPedido: 0, completo: { ...COMPLETO, id: 2 } },
+    ],
+    extraerFalla: true,
+    lucidBotContactos: { async notificar(a) { avisos.push(a); return { ok: true }; } },
+  });
+  s.configurar({ automatico: true, dryRun: false, maxIntentos: 2 });
+  for (let i = 0; i < 3; i++) await s.tick({ forzar: true });
+  for (const k of ["1", "2"]) {
+    const e = s.estadoPedido(k);
+    assert.equal(e.accion, "error", "sigue esperando, no pasa a revisión");
+    assert.ok(!e.intentos, "no gastó intentos");
+    assert.match(e.detalle, /no gasta intentos/);
+  }
+  assert.equal(avisos.filter((a) => a.resultado === "ia-caida").length, 1);
+  fs.rmSync(ruta, { force: true });
+});

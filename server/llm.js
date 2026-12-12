@@ -217,7 +217,7 @@ export function crearExtractorLLM(config = {}) {
       if (!r.ok) {
         const detalle = await r.text().catch(() => "");
         console.warn(`[llm] ${r.status}: ${detalle.slice(0, 200)}`);
-        return falloIA(`la IA respondió HTTP ${r.status}${r.status === 401 ? " (API key inválida)" : r.status === 429 ? " (sin saldo o límite de uso)" : ""}`);
+        return falloIA(`la IA respondió HTTP ${r.status}${r.status === 401 ? " (API key inválida)" : r.status === 429 ? " (sin saldo o límite de uso)" : r.status === 404 ? ` (el modelo «${modelo}» o la URL del proveedor ya no existe)` : ""}`);
       }
       const data = await r.json();
       const contenido = data?.choices?.[0]?.message?.content ?? "";

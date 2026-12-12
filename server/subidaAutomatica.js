@@ -966,14 +966,16 @@ export function crearSubidaAutomatica({
     const clienteDatos = extra.cliente?.telefono || extra.cliente?.nombre ? extra.cliente : previo.cliente;
     // intentos fallidos del pedido: solo suben con los fallos que cuentan
     let intentos = Number(previo.intentos) || 0;
-    if (FALLOS_QUE_CUENTAN.has(accion)) intentos++;
+    // (una falla tecnica que no es del pedido, p. ej. la IA caida, no gasta intentos)
+    const cuenta = FALLOS_QUE_CUENTAN.has(accion) && !extra.noCuenta;
+    if (cuenta) intentos++;
     const max = Math.max(1, Number(c.maxIntentos) || 2);
     let accionFinal = accion;
     let detalleFinal = String(detalle ?? "");
-    if (FALLOS_QUE_CUENTAN.has(accion) && intentos >= max) {
+    if (cuenta && intentos >= max) {
       accionFinal = "requiere-revision";
       detalleFinal = `No se subió tras ${intentos} intento(s); ya no se reintenta. Último motivo (${accion}): ${detalleFinal}`;
-    } else if (FALLOS_QUE_CUENTAN.has(accion)) {
+    } else if (cuenta) {
       detalleFinal = `[intento ${intentos} de ${max}] ${detalleFinal}`;
     }
     c.procesados[String(id)] = {
@@ -1464,10 +1466,25 @@ export function crearSubidaAutomatica({
           }
           // la IA no respondio (timeout, saldo, clave): error tecnico, no un
           // pedido frenado por su contenido
+          // No gasta intentos (el pedido no tiene la culpa: se reintenta en la
+          // siguiente vuelta) y se avisa al admin UNA vez hasta que la IA vuelva.
           if (r2.falloIA) {
-            marcarP("error", `la IA no pudo leer el chat: ${r2.falloIA}`);
+            marcarP("error", `la IA no pudo leer el chat: ${r2.falloIA} (no gasta intentos; se reintenta en la siguiente vuelta)`, { noCuenta: true });
             detalle.push({ id, accion: "error", detalle: r2.falloIA });
+            if (!c.iaCaida) {
+              c.iaCaida = { desde: new Date().toISOString(), detalle: String(r2.falloIA) };
+              guardar(c);
+              await notificarResultado(
+                null,
+                "ia-caida",
+                `La IA que lee los chats no responde (${r2.falloIA}). Los pedidos esperan sin gastar intentos. Revisa Ajustes → Subida a Dropi → IA que lee los chats y dale «Probar».`,
+              );
+            }
             continue;
+          }
+          if (c.iaCaida) {
+            delete c.iaCaida;
+            guardar(c);
           }
           // direccion que no es de nomenclatura colombiana: no se sube, queda
           // marcada (final) y se avisa al admin. Reintentar no la arregla sola.
