@@ -181,7 +181,8 @@ export function crearServiciosCuenta({ cuenta, config, inter, turnoDropi = null 
     productosDropi,
     notificar: (a) => lucidBotContactos.notificar(a),
   });
-  // novedades de Dropi (ordenes en NOVEDAD): se traen cada 2 h
+  // novedades de Dropi (ordenes en NOVEDAD): llegan por aviso (POST
+  // /api/novedades/aviso) o con el boton "Traer ahora" del panel
   const novedades = crearNovedadesDropi({
     ruta: path.join(config.CATALOGO_DIR, "novedades.json"),
     obtenerSesion: () =>
@@ -236,7 +237,6 @@ export function crearServiciosCuenta({ cuenta, config, inter, turnoDropi = null 
       catalogo.arrancar();
       // los ids del sheet, para que la foto nocturna guarde su precio
       void alertasPrecio.iniciar();
-      novedades.arrancar(120);
       botsTienda.arrancar();
     },
     detener() {

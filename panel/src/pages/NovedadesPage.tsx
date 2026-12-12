@@ -1,5 +1,5 @@
 // Novedades de Dropi: las ordenes que la transportadora dejo en NOVEDAD.
-// Parte 1: se traen cada 2 h (o con el boton), se clasifican y se muestra la
+// Parte 1: llegan por aviso de API (o con el boton), se clasifican y se muestra la
 // solucion sugerida entre las que Dropi permite para cada una, con el tiempo
 // que queda antes de la devolucion (24–48 h).
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -105,7 +105,7 @@ export function NovedadesPage() {
     <div className="page novedades">
       <PageHeader
         title="Novedades de Dropi"
-        subtitle={`Última revisión: ${hace(r?.ultima ?? null)} · se revisan solas cada 2 horas`}
+        subtitle={`Última revisión: ${hace(r?.ultima ?? null)} · llegan solas por aviso (API)`}
         actions={
           <button className="btn" onClick={traer} disabled={trayendo}>
             {trayendo ? "Trayendo…" : "Traer ahora"}

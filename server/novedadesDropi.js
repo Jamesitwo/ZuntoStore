@@ -113,6 +113,91 @@ export function crearNovedadesDropi({ ruta, obtenerSesion, fetchImpl = (...a) =>
     return j;
   }
 
+  function armarFila(id, o, nov, previa, origen = "dropi") {
+    if (!nov) return null;
+    const tipo = clasificarNovedad(nov.texto);
+    return {
+      ...(previa ?? {}),
+      id,
+      guia: String(o.shipping_guide ?? o.guia ?? previa?.guia ?? ""),
+      transportadora: String(o.distribution_company?.name ?? o.transportadora ?? previa?.transportadora ?? ""),
+      cliente: [o.name, o.surname].filter(Boolean).join(" ").trim() || String(o.cliente ?? previa?.cliente ?? ""),
+      telefono: tel10(o.phone ?? o.telefono ?? previa?.telefono),
+      ciudad: String(o.city?.name ?? o.city ?? o.ciudad ?? previa?.ciudad ?? ""),
+      departamento: String(o.state?.name ?? o.state ?? o.departamento ?? previa?.departamento ?? ""),
+      direccion: String(o.dir ?? o.direccion ?? previa?.direccion ?? ""),
+      total: Number(o.total_order ?? o.total) || previa?.total || null,
+      novedad: nov.texto,
+      aclaracion: nov.aclaracion,
+      idNovedad: nov.idNovedad,
+      desde: nov.desde,
+      tipo,
+      opciones: nov.opciones,
+      sugerida: sugerirSolucion(tipo, nov.opciones),
+      solucionadaEnDropi: nov.solucionada,
+      estado: previa && previa.idNovedad === nov.idNovedad && previa.estado !== "cerrada" ? previa.estado ?? "nueva" : "nueva",
+      origen,
+      visto: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * Aviso de que una orden entro en novedad (lo manda una integracion por API).
+   * Basta el id de la orden de Dropi; Zunto lee el detalle en Dropi (la novedad
+   * y las soluciones permitidas). Si Dropi no responde, se guarda con lo que
+   * venga en el aviso y se completa en el siguiente intento.
+   * -> { ok, id, nueva, tipo, completa }
+   */
+  async function recibir(aviso = {}) {
+    const a = aviso && typeof aviso === "object" ? aviso : {};
+    const id = String(a.order_id ?? a.orderId ?? a.id ?? a.orden ?? a.pedido ?? "").replace(/\D/g, "");
+    if (id.length < 5) return { ok: false, detalle: "Falta el id de la orden de Dropi (order_id)" };
+    const d = leer();
+    const previa = d.novedades[id] ?? null;
+    let det = null;
+    let falla = null;
+    try {
+      const s = await obtenerSesion();
+      if (!s?.ok || !s.token) throw new Error(s?.detalle || "No hay sesión de Dropi en el servidor");
+      det = (await get(s, `/orders/myorders/v2/${id}?warranty=false`))?.objects ?? null;
+      if (!det) falla = "Dropi no devolvió la orden";
+    } catch (e) {
+      falla = e?.message ?? String(e);
+    }
+    let nov = det ? ultimaNovedad(det) : null;
+    if (!nov) {
+      const texto = String(a.novedad ?? a.novelty ?? a.descripcion ?? a.texto ?? "").trim();
+      nov = {
+        idNovedad: a.id_novedad ?? a.idNovedad ?? previa?.idNovedad ?? `aviso-${Date.now()}`,
+        texto: texto || previa?.novedad || "(sin texto)",
+        aclaracion: String(a.aclaracion ?? a.comentario ?? "").trim(),
+        desde: a.fecha ?? a.created_at ?? previa?.desde ?? new Date().toISOString(),
+        solucionada: false,
+        opciones: previa?.opciones ?? [],
+      };
+    }
+    const fila = armarFila(id, { ...a, ...(det ?? {}) }, nov, previa, "aviso");
+    fila.pendienteDetalle = det ? false : true;
+    if (falla) fila.falla = falla;
+    else delete fila.falla;
+    const nueva = !previa || previa.idNovedad !== fila.idNovedad || previa.estado === "cerrada";
+    d.novedades[id] = fila;
+    guardar(d);
+    log.log?.(`[novedades] aviso ${id}: ${fila.novedad}${falla ? ` (sin detalle: ${falla})` : ""}`);
+    return { ok: true, id, nueva, tipo: fila.tipo, completa: Boolean(det), ...(falla ? { detalle: falla } : {}) };
+  }
+
+  /** Marca cerrada (ya se soluciono / entrego). */
+  function cerrar(id) {
+    const d = leer();
+    const k = String(id ?? "").replace(/\D/g, "");
+    if (!d.novedades[k]) return { ok: false, detalle: "No está en novedades" };
+    d.novedades[k].estado = "cerrada";
+    d.novedades[k].cerrada = new Date().toISOString();
+    guardar(d);
+    return { ok: true };
+  }
+
   let corriendo = false;
   /** Trae las ordenes en NOVEDAD y su detalle. -> { ok, total, nuevas } */
   async function sincronizar() {
@@ -142,32 +227,9 @@ export function crearNovedadesDropi({ ruta, obtenerSesion, fetchImpl = (...a) =>
         } catch (e) {
           log.warn?.("[novedades] detalle", id, e?.message ?? e);
         }
-        const nov = det ? ultimaNovedad(det) : null;
-        if (!nov) continue;
-        const tipo = clasificarNovedad(nov.texto);
-        const fila = {
-          ...(previa ?? {}),
-          id,
-          guia: String(o.shipping_guide ?? det?.shipping_guide ?? ""),
-          transportadora: String(o.distribution_company?.name ?? ""),
-          cliente: [o.name, o.surname].filter(Boolean).join(" ").trim(),
-          telefono: tel10(o.phone),
-          ciudad: String(o.city?.name ?? o.city ?? ""),
-          departamento: String(o.state?.name ?? o.state ?? ""),
-          direccion: String(o.dir ?? ""),
-          total: Number(o.total_order) || null,
-          novedad: nov.texto,
-          aclaracion: nov.aclaracion,
-          idNovedad: nov.idNovedad,
-          desde: nov.desde,
-          tipo,
-          opciones: nov.opciones,
-          sugerida: sugerirSolucion(tipo, nov.opciones),
-          solucionadaEnDropi: nov.solucionada,
-          estado: previa?.idNovedad === nov.idNovedad ? previa.estado ?? "nueva" : "nueva",
-          visto: new Date().toISOString(),
-        };
-        if (!previa || previa.idNovedad !== nov.idNovedad) nuevas++;
+        const fila = armarFila(id, { ...o, ...(det ?? {}) }, det ? ultimaNovedad(det) : null, previa);
+        if (!fila) continue;
+        if (!previa || previa.idNovedad !== fila.idNovedad) nuevas++;
         if (buscarPedido && !fila.pedido) {
           try {
             fila.pedido = (await buscarPedido(fila.telefono, id)) ?? null;
@@ -210,6 +272,8 @@ export function crearNovedadesDropi({ ruta, obtenerSesion, fetchImpl = (...a) =>
   let timer = null;
   return {
     sincronizar,
+    recibir,
+    cerrar,
     lista,
     arrancar(cadaMin = 120) {
       if (timer) return;

@@ -34,3 +34,37 @@ test("lee la última novedad del detalle de Dropi", () => {
   const n = ultimaNovedad({ history_new_orders: [{ id: 1, novedad: "vieja" }, { id: 2, novedad: "No se localiza direccion", created_at: "2026-12-01 11:15:00", solution_list: JSON.stringify(OPC) }] });
   assert.deepEqual([n.idNovedad, n.texto, n.solucionada, n.opciones.length], [2, "No se localiza direccion", false, 6]);
 });
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { crearNovedadesDropi } from "../novedadesDropi.js";
+
+test("aviso por API: lee el detalle en Dropi y queda en la lista", async () => {
+  const ruta = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "nov-")), "n.json");
+  const pedidas = [];
+  const n = crearNovedadesDropi({
+    ruta,
+    log: {},
+    obtenerSesion: async () => ({ ok: true, token: "t" }),
+    fetchImpl: async (u) => {
+      pedidas.push(u);
+      return new Response(JSON.stringify({ isSuccess: true, objects: { id: 98683940, shipping_guide: "9936", distribution_company: { name: "COORDINADORA" }, name: "Ana", surname: "Ruiz", phone: "573001112233", history_new_orders: [{ id: 7, novedad: "No se localiza direccion del destinatario", created_at: "2026-12-11 10:00:00", solution_list: OPC }] } }));
+    },
+  });
+  const r = await n.recibir({ order_id: "98683940" });
+  assert.deepEqual([r.ok, r.nueva, r.tipo, r.completa], [true, true, "direccion", true]);
+  assert.match(pedidas[0], /myorders\/v2\/98683940/);
+  const f = n.lista().filas[0];
+  assert.deepEqual([f.cliente, f.telefono, f.sugerida.principal.id, f.origen], ["Ana Ruiz", "3001112233", 24, "aviso"]);
+  assert.equal((await n.recibir({ order_id: 98683940 })).nueva, false);
+  assert.equal((await n.recibir({})).ok, false);
+});
+
+test("aviso por API sin sesión de Dropi: se guarda con el texto del aviso", async () => {
+  const ruta = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "nov-")), "n.json");
+  const n = crearNovedadesDropi({ ruta, log: {}, obtenerSesion: async () => ({ ok: false, detalle: "sin sesion" }) });
+  const r = await n.recibir({ order_id: 12345678, novedad: "Destinatario no cancela el recaudo" });
+  assert.deepEqual([r.ok, r.completa, r.tipo], [true, false, "fecha"]);
+  assert.equal(n.lista().filas[0].pendienteDetalle, true);
+});

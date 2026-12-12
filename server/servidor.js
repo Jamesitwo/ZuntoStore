@@ -2030,11 +2030,29 @@ export function crearManejador({
     // ---- novedades de Dropi ----
     // GET  /api/novedades              lista (abiertas primero, por urgencia)
     // POST /api/novedades/sincronizar  las trae ya de Dropi
-    if (ruta === "/api/novedades" || ruta === "/api/novedades/sincronizar") {
+    // POST /api/novedades/aviso        (x-api-key) una orden entro en novedad:
+    //      { order_id, novedad?, ... }  o una lista de esos
+    // POST /api/novedades/cerrar       { id }
+    if (ruta === "/api/novedades" || ruta.startsWith("/api/novedades/")) {
       autorizar(req);
       if (!novedades) throw new ErrorApi(503, "Las novedades no están disponibles");
       if (req.method === "GET" && ruta === "/api/novedades") {
         json(res, 200, novedades.lista());
+        return;
+      }
+      if (req.method === "POST" && ruta === "/api/novedades/aviso") {
+        const cuerpo = (await leerCuerpo(req)) ?? {};
+        const avisos = Array.isArray(cuerpo) ? cuerpo : Array.isArray(cuerpo.data) ? cuerpo.data : [cuerpo];
+        if (!avisos.length || avisos.length > 200) throw new ErrorApi(400, "Manda de 1 a 200 avisos");
+        const resultados = [];
+        for (const a of avisos) resultados.push(await novedades.recibir(a));
+        const ok = resultados.every((r) => r.ok);
+        json(res, ok ? 200 : 400, avisos.length === 1 && !Array.isArray(cuerpo) && !Array.isArray(cuerpo.data) ? resultados[0] : { ok, resultados });
+        return;
+      }
+      if (req.method === "POST" && ruta === "/api/novedades/cerrar") {
+        const cuerpo = (await leerCuerpo(req)) ?? {};
+        json(res, 200, novedades.cerrar(cuerpo.id));
         return;
       }
       if (req.method === "POST" && ruta === "/api/novedades/sincronizar") {
