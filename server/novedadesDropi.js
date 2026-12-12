@@ -41,6 +41,24 @@ export const NOMBRE_TIPO = {
   otro: "Otra",
 };
 
+/**
+ * La novedad en palabras simples para el cliente: va en {{2}} de la plantilla
+ * ("La transportadora nos reportó lo siguiente: {{2}}."), sin punto final.
+ */
+export function textoParaCliente(tipo, novedad = "") {
+  const fijos = {
+    direccion: "no lograron encontrar tu dirección de entrega",
+    ausente: "fueron a entregarlo pero no lograron encontrarte",
+    fecha: "nos indicaron que prefieres recibirlo en otra fecha",
+    cancelado: "nos reportaron que el pedido no fue recibido",
+    cobertura: "la transportadora no llega hasta tu sector",
+  };
+  if (fijos[tipo]) return fijos[tipo];
+  const t = String(novedad ?? "").replace(/\s+/g, " ").trim().replace(/[.\s]+$/, "");
+  if (!t) return "hubo un inconveniente con la entrega";
+  return t.charAt(0).toLowerCase() + t.slice(1);
+}
+
 /** Solucion sugerida para el tipo, entre las que Dropi permite. */
 export function sugerirSolucion(tipo, opciones = []) {
   const por = (re) => opciones.find((o) => re.test(String(o?.descripcion ?? "").toLowerCase()));
@@ -89,7 +107,7 @@ export function ultimaNovedad(orden = {}) {
   };
 }
 
-export function crearNovedadesDropi({ ruta, obtenerSesion, llamarEnNavegador = null, fetchImpl = (...a) => fetch(...a), base = API_DROPI, log = console, buscarPedido = null } = {}) {
+export function crearNovedadesDropi({ ruta, obtenerSesion, llamarEnNavegador = null, enviarAviso = null, avisoAutomatico = () => false, fetchImpl = (...a) => fetch(...a), base = API_DROPI, log = console, buscarPedido = null } = {}) {
   const leer = () => {
     try {
       return { novedades: {}, ultima: null, ...JSON.parse(fs.readFileSync(ruta, "utf8")) };
@@ -194,10 +212,33 @@ export function crearNovedadesDropi({ ruta, obtenerSesion, llamarEnNavegador = n
     if (falla) fila.falla = falla;
     else delete fila.falla;
     const nueva = !previa || previa.idNovedad !== fila.idNovedad || previa.estado === "cerrada";
+    if (nueva) delete fila.aviso;
     d.novedades[id] = fila;
     guardar(d);
+    // aviso al cliente por Lucid Bot (si esta encendido el aviso automatico)
+    if (nueva && enviarAviso && avisoAutomatico()) await avisar(id).catch(() => {});
     log.log?.(`[novedades] aviso ${id}: ${fila.novedad}${falla ? ` (sin detalle: ${falla})` : ""}`);
     return { ok: true, id, nueva, tipo: fila.tipo, completa: Boolean(det), ...(falla ? { detalle: falla } : {}) };
+  }
+
+  /** Le escribe al cliente con la plantilla de novedades. -> { ok, detalle? } */
+  async function avisar(id) {
+    if (!enviarAviso) return { ok: false, detalle: "El aviso por Lucid Bot no está disponible" };
+    const k = String(id ?? "").replace(/\D/g, "");
+    const n = leer().novedades[k];
+    if (!n) return { ok: false, detalle: "No está en novedades" };
+    const texto = textoParaCliente(n.tipo, n.novedad);
+    const r = await enviarAviso({ telefono: n.telefono, texto }).catch((e) => ({ ok: false, detalle: e?.message ?? String(e) }));
+    const d = leer();
+    if (d.novedades[k]) {
+      const aviso = { ts: new Date().toISOString(), ok: Boolean(r?.ok), texto, ...(r?.ok ? {} : { detalle: String(r?.detalle ?? "falló") }) };
+      d.novedades[k].aviso = aviso;
+      d.novedades[k].avisos = [...(d.novedades[k].avisos ?? []), aviso].slice(-10);
+      if (r?.ok && d.novedades[k].estado === "nueva") d.novedades[k].estado = "avisada";
+      guardar(d);
+    }
+    log.log?.(`[novedades] aviso a ${n.telefono} (${k}): ${r?.ok ? "enviado" : r?.detalle}`);
+    return r?.ok ? { ok: true, texto } : { ok: false, detalle: r?.detalle ?? "falló" };
   }
 
   /** Marca cerrada (ya se soluciono / entrego). */
@@ -286,6 +327,7 @@ export function crearNovedadesDropi({ ruta, obtenerSesion, llamarEnNavegador = n
   return {
     sincronizar,
     recibir,
+    avisar,
     cerrar,
     lista,
     arrancar(cadaMin = 120) {

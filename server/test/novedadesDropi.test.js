@@ -68,3 +68,35 @@ test("aviso por API sin sesión de Dropi: se guarda con el texto del aviso", asy
   assert.deepEqual([r.ok, r.completa, r.tipo], [true, false, "fecha"]);
   assert.equal(n.lista().filas[0].pendienteDetalle, true);
 });
+
+import { textoParaCliente } from "../novedadesDropi.js";
+
+test("texto simple para {{2}} de la plantilla", () => {
+  assert.equal(textoParaCliente("direccion"), "no lograron encontrar tu dirección de entrega");
+  assert.equal(textoParaCliente("otro", "Paquete averiado en bodega."), "paquete averiado en bodega");
+});
+
+test("avisar al cliente: manda el texto simple al teléfono y queda registrado; automático al llegar", async () => {
+  const ruta = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "nov-")), "n.json");
+  const enviados = [];
+  let auto = false;
+  const n = crearNovedadesDropi({
+    ruta,
+    log: {},
+    obtenerSesion: async () => ({ ok: false }),
+    enviarAviso: async (a) => (enviados.push(a), { ok: true }),
+    avisoAutomatico: () => auto,
+  });
+  await n.recibir({ order_id: 11111111, novedad: "Se visita, no se logra entrega", telefono: "3001112233" });
+  assert.equal(enviados.length, 0, "sin automático no escribe");
+  const r = await n.avisar(11111111);
+  assert.equal(r.ok, true);
+  assert.deepEqual(enviados[0], { telefono: "3001112233", texto: "fueron a entregarlo pero no lograron encontrarte" });
+  const f = n.lista().filas[0];
+  assert.deepEqual([f.estado, f.aviso.ok], ["avisada", true]);
+  auto = true;
+  await n.recibir({ order_id: 22222222, novedad: "No se localiza direccion", telefono: "3004445566" });
+  assert.equal(enviados.length, 2);
+  await n.recibir({ order_id: 22222222, novedad: "No se localiza direccion", telefono: "3004445566" });
+  assert.equal(enviados.length, 2, "el mismo aviso repetido no vuelve a escribir");
+});

@@ -30,6 +30,7 @@ interface Novedad {
   opciones: Opcion[];
   sugerida: { principal: Opcion | null; puntoDrop: Opcion | null };
   solucionadaEnDropi: boolean;
+  aviso?: { ts: string; ok: boolean; texto: string; detalle?: string };
   estado: string;
   horas: number | null;
   quedan: number | null;
@@ -49,6 +50,78 @@ const TIPOS: Record<string, string> = {
   cobertura: "Sin cobertura",
   otro: "Otra",
 };
+
+interface ConfigAviso {
+  novedadFlowId?: string;
+  novedadFieldId?: string;
+  novedadAuto?: boolean;
+  tokenConfigurado?: boolean;
+}
+
+function AvisoCliente() {
+  const toast = useToast();
+  const [c, setC] = useState<ConfigAviso | null>(null);
+  const [flujo, setFlujo] = useState("");
+  const [campo, setCampo] = useState("");
+  const [auto, setAuto] = useState(false);
+  const [guardando, setGuardando] = useState(false);
+  useEffect(() => {
+    backend<{ ok: boolean; config: ConfigAviso | null }>("/api/lucidbot/config")
+      .then((r) => {
+        const x = r.config ?? {};
+        setC(x);
+        setFlujo(x.novedadFlowId ?? "");
+        setCampo(x.novedadFieldId ?? "");
+        setAuto(Boolean(x.novedadAuto));
+      })
+      .catch(() => setC({}));
+  }, []);
+  const guardar = async () => {
+    setGuardando(true);
+    try {
+      const r = await backend<{ ok: boolean; config: ConfigAviso }>("/api/lucidbot/config", {
+        method: "PUT",
+        body: { novedadFlowId: flujo.trim(), novedadFieldId: campo.trim(), novedadAuto: auto },
+      });
+      setC(r.config);
+      toast.success("Guardado");
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setGuardando(false);
+    }
+  };
+  if (!c) return null;
+  const listo = Boolean(c.novedadFlowId && c.novedadFieldId);
+  return (
+    <details className="card" open={!listo}>
+      <summary className="card-title">
+        💬 Aviso al cliente por Lucid Bot {listo ? (c.novedadAuto ? "· automático" : "· manual") : "· sin configurar"}
+      </summary>
+      <p className="muted small">
+        Zunto escribe la novedad en palabras simples en el campo del contacto (la variable {"{{2}}"} de la plantilla) y dispara el
+        flujo que manda la plantilla. El nombre ({"{{1}}"}) lo pone el flujo con el nombre del contacto.
+      </p>
+      {!c.tokenConfigurado ? <p className="banner warn">Falta el X-ACCESS-TOKEN de Lucid Bot (Ajustes → Lucid Bot).</p> : null}
+      <div className="row gap wrap">
+        <label>
+          <span className="muted small">ID del flujo de la plantilla</span>
+          <input value={flujo} onChange={(e) => setFlujo(e.target.value)} placeholder="Ej. 123456" inputMode="numeric" />
+        </label>
+        <label>
+          <span className="muted small">ID del campo donde va la novedad ({"{{2}}"})</span>
+          <input value={campo} onChange={(e) => setCampo(e.target.value)} placeholder="Ej. 654321" />
+        </label>
+        <label className="check-linea">
+          <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Avisar solo apenas llegue la novedad
+        </label>
+        <button className="btn" onClick={guardar} disabled={guardando}>
+          {guardando ? "Guardando…" : "Guardar"}
+        </button>
+      </div>
+    </details>
+  );
+}
 
 const hace = (iso: string | null) => (iso ? new Date(iso).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short" }) : "nunca");
 
@@ -77,6 +150,21 @@ export function NovedadesPage() {
       .catch((e) => setError(errMsg(e)));
   }, []);
   useEffect(cargar, [cargar]);
+
+  const [avisando, setAvisando] = useState<string | null>(null);
+  const avisar = async (id: string) => {
+    setAvisando(id);
+    try {
+      const x = await backend<{ ok: boolean; detalle?: string }>("/api/novedades/avisar", { method: "POST", body: { id } });
+      if (x.ok) toast.success("Aviso enviado al cliente");
+      else toast.error(x.detalle ?? "No se pudo enviar");
+      cargar();
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setAvisando(null);
+    }
+  };
 
   const traer = async () => {
     setTrayendo(true);
@@ -113,6 +201,7 @@ export function NovedadesPage() {
         }
       />
       <ErrorBanner error={error} />
+      <AvisoCliente />
       {!r && !error ? <Spinner /> : null}
       {r ? (
         <>
@@ -146,6 +235,7 @@ export function NovedadesPage() {
                     <th>Cliente</th>
                     <th>Novedad</th>
                     <th>Solución sugerida</th>
+                    <th>Cliente avisado</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -185,6 +275,18 @@ export function NovedadesPage() {
                             ))}
                           </ul>
                         </details>
+                      </td>
+                      <td className="small">
+                        {n.aviso ? (
+                          <div>
+                            {n.aviso.ok ? <span className="badge ok">✓ {hace(n.aviso.ts)}</span> : <span className="badge danger">✕ {n.aviso.detalle}</span>}
+                          </div>
+                        ) : null}
+                        {n.estado !== "cerrada" ? (
+                          <button className="btn secondary" disabled={avisando === n.id} onClick={() => void avisar(n.id)}>
+                            {avisando === n.id ? "Enviando…" : n.aviso?.ok ? "Volver a avisar" : "Avisar"}
+                          </button>
+                        ) : null}
                       </td>
                     </tr>
                   ))}

@@ -2050,6 +2050,11 @@ export function crearManejador({
         json(res, ok ? 200 : 400, avisos.length === 1 && !Array.isArray(cuerpo) && !Array.isArray(cuerpo.data) ? resultados[0] : { ok, resultados });
         return;
       }
+      if (req.method === "POST" && ruta === "/api/novedades/avisar") {
+        const cuerpo = (await leerCuerpo(req)) ?? {};
+        json(res, 200, await novedades.avisar(cuerpo.id));
+        return;
+      }
       if (req.method === "POST" && ruta === "/api/novedades/cerrar") {
         const cuerpo = (await leerCuerpo(req)) ?? {};
         json(res, 200, novedades.cerrar(cuerpo.id));

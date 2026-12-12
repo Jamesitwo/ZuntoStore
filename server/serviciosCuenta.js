@@ -191,6 +191,8 @@ export function crearServiciosCuenta({ cuenta, config, inter, turnoDropi = null 
       turnoDropi ? turnoDropi(cuenta.id, navPropio, () => navPropio.leerSesionApi()) : navPropio.leerSesionApi(),
     llamarEnNavegador: (ruta, op) =>
       turnoDropi ? turnoDropi(cuenta.id, navPropio, () => navPropio.llamarApi(ruta, op)) : navPropio.llamarApi(ruta, op),
+    enviarAviso: (a) => lucidBotContactos.enviarNovedad(a),
+    avisoAutomatico: () => lucidBotContactos.novedadAuto(),
   });
   // clave de la API de ESTA cuenta (la variable API_KEY solo vale para la 1)
   const apiKeys = crearApiKeys({ ruta: config.APIKEY_CONFIG, claveEnv: config.API_KEY });
