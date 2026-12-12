@@ -2068,6 +2068,12 @@ export function crearManejador({
     // ---- POST /api/subida/dropi-ordenes ----
     // { ids: [ids de Dropi], accion: "revisar"|"cancelar"|"cancelar-y-subir",
     //   transportadora?, motivo?, confirmo }
+    // GET: ultimas operaciones y como va la subida de cada pedido
+    if (req.method === "GET" && ruta === "/api/subida/dropi-ordenes") {
+      autorizar(req);
+      json(res, 200, subida.operacionesDropi());
+      return;
+    }
     if (req.method === "POST" && ruta === "/api/subida/dropi-ordenes") {
       autorizar(req);
       const cuerpo = (await leerCuerpo(req)) ?? {};

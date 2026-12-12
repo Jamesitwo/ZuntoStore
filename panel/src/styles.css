@@ -5859,3 +5859,8 @@ tr.fila-tienda-nueva > td:first-child { box-shadow: inset 3px 0 0 #cbb596; }
 .ordenes-dropi-tabla tr.aviso td:first-child { border-left: 3px solid #d97706; }
 .ordenes-dropi-tabla tr.mal td:first-child { border-left: 3px solid #9ca3af; }
 .ordenes-dropi-confirmar { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.ordenes-dropi-historial { margin-top: 16px; }
+.ordenes-dropi-historial h4 { margin: 0 0 8px; }
+.ordenes-dropi-historial details { margin-bottom: 10px; }
+.ordenes-dropi-historial summary { cursor: pointer; font-size: 0.9rem; padding: 4px 0; }
+.ordenes-dropi-historial table { margin-top: 6px; }

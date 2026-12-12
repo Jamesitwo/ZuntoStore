@@ -2393,6 +2393,7 @@ export function crearSubidaAutomatica({
             else if (ped.estado === 1) f.resultado += "; su pedido está Cancelado en LucidSales: no se vuelve a subir";
             else {
               aSubir.push(ped.id);
+              f.seSube = true;
               f.resultado += "; se vuelve a subir";
             }
           }
@@ -2402,6 +2403,33 @@ export function crearSubidaAutomatica({
       let subidos = 0;
       if (aSubir.length) subidos = this.resubir(aSubir, { confirmoCancelados: true, quien, transportadora }).resubidos;
       const cuenta = (fn) => filas.filter(fn).length;
+      // queda guardada para ver despues como termino (sobre todo la subida)
+      if (cambia) {
+        const c2 = leer();
+        c2.operacionesDropi = [
+          {
+            ts: new Date().toISOString(),
+            quien: String(quien || "").slice(0, 80),
+            accion,
+            transportadora: Number(transportadora) || null,
+            filas: filas.map((f) => ({
+              id: f.id,
+              ok: f.ok,
+              estado: f.estado ?? "",
+              nombre: f.nombre ?? "",
+              ciudad: f.ciudad ?? "",
+              transportadora: f.transportadora ?? "",
+              guia: f.guia ?? "",
+              pedido: f.pedido ? { id: f.pedido.id, numero: f.pedido.numero ?? null, estado: f.pedido.estado ?? null } : null,
+              cancelada: Boolean(f.cancelada),
+              resultado: f.resultado ?? f.motivo ?? "",
+              aSubir: Boolean(f.seSube),
+            })),
+          },
+          ...(c2.operacionesDropi ?? []),
+        ].slice(0, 15);
+        guardar(c2);
+      }
       log.log?.(`[dropi] ${quien || "?"} ${accion} de ${lista.length} orden(es): ${cuenta((f) => f.cancelada)} canceladas, ${subidos} a volver a subir`);
       return {
         ok: true,
@@ -2416,6 +2444,56 @@ export function crearSubidaAutomatica({
           aSubir: subidos,
         },
       };
+    },
+
+    /**
+     * Ultimas operaciones de "Ordenes en Dropi" con como va la subida de cada
+     * pedido que se volvio a subir (en cola / subiendo / subido #orden / frenado).
+     */
+    operacionesDropi() {
+      const c = leer();
+      const guardadas = [...(c.operacionesDropi ?? [])];
+      // las vueltas a subir de antes de guardar operaciones (o hechas con
+      // "Volver a subir cancelados"): se arman con lo que quedo en resubidos
+      const cubiertos = new Set(guardadas.flatMap((op) => op.filas.filter((f) => f.aSubir && f.pedido?.id).map((f) => `${f.pedido.id}@${op.ts.slice(0, 16)}`)));
+      const porTs = new Map();
+      for (const [k, r] of Object.entries(c.resubidos ?? {})) {
+        if (!r?.ts || Date.now() - Date.parse(r.ts) > 7 * 864e5) continue;
+        if (cubiertos.has(`${k}@${r.ts.slice(0, 16)}`)) continue;
+        if (!porTs.has(r.ts)) porTs.set(r.ts, { ts: r.ts, quien: r.quien ?? "", accion: "volver-a-subir", transportadora: r.transportadora ?? null, filas: [] });
+        porTs.get(r.ts).filas.push({ id: r.anterior?.idDropi ? String(r.anterior.idDropi) : "—", ok: true, estado: "", nombre: c.procesados?.[k]?.cliente?.nombre ?? "", ciudad: "", transportadora: "", guia: "", pedido: { id: k, numero: null, estado: null }, cancelada: true, resultado: "", aSubir: true });
+      }
+      const todas = [...guardadas, ...porTs.values()].sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts)).slice(0, 15);
+      const ops = todas.map((op) => {
+        const filas = op.filas.map((f) => {
+          if (!f.aSubir || !f.pedido?.id) return f;
+          const k = String(f.pedido.id);
+          const p = c.procesados?.[k];
+          const r = c.resubidos?.[k];
+          // un procesado anterior a la operacion es el de la subida vieja
+          const nuevo = p && Date.parse(p.ts ?? 0) >= Date.parse(op.ts);
+          const subida = !nuevo
+            ? { accion: "en-cola", detalle: "En cola para volver a subir" }
+            : {
+                accion: p.accion,
+                detalle: String(p.detalle ?? "").slice(0, 400),
+                ordenDropi: p.dropi?.id ?? null,
+                final: FINALES.has(p.accion) || Boolean(r?.hecho),
+              };
+          return { ...f, subida };
+        });
+        const subir = filas.filter((f) => f.subida);
+        const resumen = {
+          canceladas: filas.filter((f) => f.cancelada).length,
+          aSubir: subir.length,
+          subidos: subir.filter((f) => f.subida.accion === "subido").length,
+          pendientes: subir.filter((f) => f.subida.accion === "en-cola" || !f.subida.final).length,
+          frenados: subir.filter((f) => f.subida.final && f.subida.accion !== "subido").length,
+          aMano: filas.filter((f) => f.ok && !f.cancelada && /a mano|no se puede/i.test(f.resultado)).length,
+        };
+        return { ...op, filas, resumen };
+      });
+      return { ok: true, operaciones: ops };
     },
 
     /**

@@ -3,7 +3,7 @@
 // corresponden) y solo con confirmacion se cancelan las pendientes y, si se
 // elige, se vuelven a subir (con otra transportadora si hace falta).
 // Con guia generada Dropi no deja cancelar: esas quedan para hacer a mano.
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { backend } from "../api/backend";
 import { errMsg } from "../api/client";
 import { TRANSPORTADORAS } from "./ReglasEnvio";
@@ -25,6 +25,47 @@ interface Fila {
   cancelada?: boolean;
   resultado?: string;
 }
+interface FilaOp {
+  id: string;
+  ok: boolean;
+  estado: string;
+  nombre: string;
+  ciudad: string;
+  transportadora: string;
+  guia: string;
+  pedido: { id: string; numero?: number | string | null; estado?: number | null } | null;
+  cancelada: boolean;
+  resultado: string;
+  aSubir: boolean;
+  subida?: { accion: string; detalle: string; ordenDropi?: string | null; final?: boolean };
+}
+interface Operacion {
+  ts: string;
+  quien: string;
+  accion: string;
+  transportadora: number | null;
+  filas: FilaOp[];
+  resumen: { canceladas: number; aSubir: number; subidos: number; pendientes: number; frenados: number; aMano: number };
+}
+
+function EstadoSubida({ f }: { f: FilaOp }) {
+  if (!f.subida) return <span className="muted">{f.resultado || "—"}</span>;
+  const s = f.subida;
+  if (s.accion === "subido") return <span className="badge ok">✓ Subido{s.ordenDropi ? ` · orden ${s.ordenDropi}` : ""}</span>;
+  if (s.accion === "en-cola") return <span className="badge">⏳ En cola para subir</span>;
+  if (!s.final)
+    return (
+      <span>
+        <span className="badge">⏳ Subiendo / reintentando</span> <span className="muted small">{s.detalle}</span>
+      </span>
+    );
+  return (
+    <span>
+      <span className="badge warn">⚠ No se subió ({s.accion})</span> <span className="muted small">{s.detalle}</span>
+    </span>
+  );
+}
+
 interface Respuesta {
   ok: boolean;
   accion: string;
@@ -42,6 +83,23 @@ export function OrdenesDropi() {
   const [confirmo, setConfirmo] = useState(false);
   const [trabajando, setTrabajando] = useState<string | null>(null);
   const ids = [...new Set(texto.split(/[^\d]+/).filter((x) => x.length >= 5))];
+  const [abierto, setAbierto] = useState(false);
+  const [ops, setOps] = useState<Operacion[] | null>(null);
+  const cargarOps = useCallback(() => {
+    backend<{ ok: boolean; operaciones: Operacion[] }>("/api/subida/dropi-ordenes")
+      .then((r) => setOps(r.operaciones ?? []))
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (abierto) cargarOps();
+  }, [abierto, cargarOps]);
+  // mientras haya pedidos subiendo, se actualiza solo
+  const hayPendientes = Boolean(ops?.some((o) => o.resumen.pendientes));
+  useEffect(() => {
+    if (!abierto || !hayPendientes) return;
+    const t = setInterval(cargarOps, 10000);
+    return () => clearInterval(t);
+  }, [abierto, hayPendientes, cargarOps]);
 
   const llamar = async (tipo: "revisar" | Accion) => {
     setTrabajando(tipo);
@@ -56,6 +114,7 @@ export function OrdenesDropi() {
       } else {
         setResultado(r);
         setConfirmo(false);
+        cargarOps();
         toast.success(`${r.resumen.canceladas} cancelada(s) en Dropi${r.resumen.aSubir ? ` · ${r.resumen.aSubir} se están volviendo a subir` : ""}`);
       }
     } catch (e) {
@@ -119,7 +178,7 @@ export function OrdenesDropi() {
   const cancelables = revision?.resumen.cancelables ?? 0;
 
   return (
-    <details className="card ordenes-dropi">
+    <details className="card ordenes-dropi" onToggle={(e) => setAbierto((e.target as HTMLDetailsElement).open)}>
       <summary className="card-title">🧾 Órdenes en Dropi: cancelar, volver a subir o cambiar transportadora</summary>
       <p className="muted small">
         Pega los <strong>ID de las órdenes de Dropi</strong> (como te los pasa el proveedor; también sirve pegar la columna ID del Excel).
@@ -184,6 +243,62 @@ export function OrdenesDropi() {
         </>
       ) : null}
       {resultado ? tabla(resultado, true) : null}
+      {ops && ops.length ? (
+        <div className="ordenes-dropi-historial">
+          <h4>Cómo terminaron las últimas operaciones{hayPendientes ? " (se actualiza solo)" : ""}</h4>
+          {ops.map((op, i) => {
+            const nT = TRANSPORTADORAS.find(([n]) => n === op.transportadora)?.[1];
+            return (
+              <details key={op.ts} open={i === 0}>
+                <summary>
+                  <strong>{new Date(op.ts).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short" })}</strong>
+                  {op.quien ? ` · ${op.quien}` : ""} · {op.accion === "cancelar" ? "Solo cancelar" : op.accion === "volver-a-subir" ? `Volver a subir${nT ? ` con ${nT}` : ""}` : `Cancelar y volver a subir${nT ? ` con ${nT}` : ""}`} ·{" "}
+                  {op.resumen.canceladas} cancelada(s)
+                  {op.resumen.aSubir
+                    ? ` · ${op.resumen.subidos} de ${op.resumen.aSubir} subida(s)${op.resumen.pendientes ? ` · ${op.resumen.pendientes} en proceso` : ""}${op.resumen.frenados ? ` · ${op.resumen.frenados} sin subir` : ""}`
+                    : ""}
+                  {op.resumen.aMano ? ` · ${op.resumen.aMano} para hacer a mano` : ""}
+                </summary>
+                <table className="tabla">
+                  <thead>
+                    <tr>
+                      <th>ID Dropi</th>
+                      <th>Cliente</th>
+                      <th>Pedido LucidSales</th>
+                      <th>Cancelación</th>
+                      <th>Nueva subida</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {op.filas.map((f) => (
+                      <tr key={f.id} className={f.subida?.accion === "subido" ? "bien" : !f.ok || (f.subida?.final && f.subida.accion !== "subido") ? "mal" : "aviso"}>
+                        <td>{f.id}</td>
+                        <td>
+                          {f.nombre}
+                          {f.ciudad ? <span className="muted small"> · {f.ciudad}</span> : null}
+                        </td>
+                        <td>
+                          {f.pedido?.id ? (
+                            <a href={`/pedidos/${f.pedido.id}`} target="_blank" rel="noreferrer">
+                              #{f.pedido.numero ?? f.pedido.id}
+                            </a>
+                          ) : (
+                            <span className="muted">no encontrado</span>
+                          )}
+                        </td>
+                        <td className="small">{f.cancelada ? "✓ cancelada" : f.resultado.split(";")[0] || "—"}</td>
+                        <td className="small">
+                          {f.subida ? <EstadoSubida f={f} /> : <span className="muted">{f.cancelada ? f.resultado.split(";").slice(1).join(";").trim() || "—" : "—"}</span>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </details>
+            );
+          })}
+        </div>
+      ) : null}
     </details>
   );
 }

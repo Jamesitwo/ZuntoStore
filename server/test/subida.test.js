@@ -2021,6 +2021,13 @@ test("órdenes de Dropi por id: revisar no toca nada; cancelar y volver a subir 
   await new Promise((x) => setTimeout(x, 100));
   assert.equal(subidos.length, 1);
   assert.deepEqual(subidos[0].transportadoras, [3], "solo la transportadora elegida");
+  // queda el resumen de la operacion, con como termino la subida
+  for (let i = 0; i < 40 && s.operacionesDropi().operaciones[0]?.resumen.pendientes; i++) await new Promise((x) => setTimeout(x, 50));
+  const op = s.operacionesDropi().operaciones[0];
+  assert.equal(op.accion, "cancelar-y-subir");
+  assert.equal(op.transportadora, 3);
+  assert.deepEqual([op.resumen.canceladas, op.resumen.aSubir, op.resumen.subidos, op.resumen.pendientes, op.resumen.aMano], [1, 1, 1, 0, 1]);
+  assert.equal(op.filas[0].subida.accion, "subido");
   fs.rmSync(ruta, { force: true });
 });
 
