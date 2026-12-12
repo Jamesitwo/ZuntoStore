@@ -978,6 +978,7 @@ export function crearSubidaAutomatica({
     } else if (cuenta) {
       detalleFinal = `[intento ${intentos} de ${max}] ${detalleFinal}`;
     }
+    if (c.resubidos?.[String(id)] && FINALES.has(accionFinal)) c.resubidos[String(id)].hecho = accionFinal;
     c.procesados[String(id)] = {
       ts: new Date().toISOString(),
       accion: accionFinal,
@@ -1135,7 +1136,10 @@ export function crearSubidaAutomatica({
         // los mas recientes de la tienda, en paginas de 100 (hasta 700)
         const pedidos = [];
         const vistos = new Set();
-        for (let pagina = 1; pagina * POR_PAGINA <= MAX_PEDIDOS_VUELTA; pagina++) {
+        // una vuelta solo con algunos (reintentar ya / volver a subir) busca
+        // mas atras, hasta encontrarlos todos
+        const tope = soloIds ? 5000 : MAX_PEDIDOS_VUELTA;
+        for (let pagina = 1; pagina * POR_PAGINA <= tope; pagina++) {
           const r = await cliente.listarPedidos({
             idEmpresa,
             page: pagina,
@@ -1150,6 +1154,7 @@ export function crearSubidaAutomatica({
             pedidos.push(x);
           }
           if (lote.length < POR_PAGINA) break; // no hay mas
+          if (soloIds && [...soloIds].every((k) => vistos.has(k))) break;
         }
         if (soloIds) {
           const elegidos = pedidos.filter((x) => soloIds.has(String(x?.id ?? x?.idPedido ?? "")));
@@ -1279,7 +1284,10 @@ export function crearSubidaAutomatica({
             delete c.procesados[id];
           }
           if (FINALES.has(anterior?.accion)) continue;
-          if (estados.length && !estados.includes(Number(p?.EstadoPedido))) continue;
+          // «volver a subir» (se cancelo en Dropi para subirlo otra vez): ya
+          // estaba Confirmado, asi que no se filtra por los estados de la config
+          const resubir = c.resubidos?.[id] && !c.resubidos[id].hecho;
+          if (!resubir && estados.length && !estados.includes(Number(p?.EstadoPedido))) continue;
           // se le pidio al cliente corregir la direccion: se vuelve a leer el
           // chat cuando pase el tiempo de espera
           let esperandoDir = null;
@@ -2308,6 +2316,41 @@ export function crearSubidaAutomatica({
     },
 
     /** Vuelve a habilitar TODOS los pedidos en revisión (p. ej. tras arreglar la configuración). */
+    /**
+     * Volver a subir pedidos que ya estaban en Dropi y una persona CANCELO alla
+     * (p. ej. el proveedor cambio la generacion de guias). Se olvida el
+     * resultado anterior (queda en el historial), no cuentan como repetidos y
+     * se suben ya, con todas las validaciones. Solo con la confirmacion de que
+     * se cancelaron en Dropi: si no, quedarian dobles.
+     */
+    resubir(ids = [], { confirmoCancelados = false, quien = "" } = {}) {
+      if (confirmoCancelados !== true) throw new ErrorApi(400, "Confirma que ya cancelaste esas órdenes en Dropi (si no, quedarían dobles)");
+      const lista = [...new Set((Array.isArray(ids) ? ids : []).map((x) => String(x ?? "").replace(/\D/g, "")).filter(Boolean))].slice(0, 500);
+      if (!lista.length) throw new ErrorApi(400, "No llegó ningún id de pedido");
+      const c = leer();
+      const ts = new Date().toISOString();
+      c.resubidos = c.resubidos ?? {};
+      c.duplicadosAprobados = c.duplicadosAprobados ?? {};
+      for (const k of lista) {
+        const previo = c.procesados?.[k];
+        c.resubidos[k] = {
+          ts,
+          quien: String(quien || "").slice(0, 80),
+          anterior: previo ? { accion: previo.accion, idDropi: previo.dropi?.id ?? null, ts: previo.ts ?? null } : null,
+        };
+        if (c.procesados) delete c.procesados[k];
+        if (c.lineasSubidas) delete c.lineasSubidas[k];
+        resultadosTerminales.delete(k);
+        c.duplicadosAprobados[k] = ts;
+      }
+      // que no crezca sin limite
+      const claves = Object.keys(c.resubidos);
+      if (claves.length > 2000) for (const x of claves.slice(0, claves.length - 2000)) delete c.resubidos[x];
+      if (!guardar(c)) throw new ErrorApi(500, "No se pudo guardar");
+      subirYa(lista);
+      return { ok: true, resubidos: lista.length, ahora: true };
+    },
+
     rearmarRevision() {
       const c = leer();
       const ids = Object.keys(c.procesados ?? {}).filter((k) => REARMABLES.has(c.procesados[k]?.accion));

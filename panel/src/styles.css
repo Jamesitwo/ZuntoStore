@@ -5850,3 +5850,5 @@ tr.fila-tienda-nueva > td:first-child { box-shadow: inset 3px 0 0 #cbb596; }
 .badge-mal { background: #fee2e2; color: #b91c1c; }
 .badge-bien { background: #dcfce7; color: #15803d; }
 @media (max-width: 700px) { .cambio-precio { grid-template-columns: 1fr; } }
+.volver-a-subir summary { cursor: pointer; }
+.volver-a-subir textarea { width: 100%; margin: 8px 0; font-family: ui-monospace, Menlo, Consolas, monospace; }

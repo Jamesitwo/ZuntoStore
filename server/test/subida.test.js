@@ -1971,3 +1971,22 @@ test("si la IA no responde: no gasta intentos y avisa una sola vez", async () =>
   assert.equal(avisos.filter((a) => a.resultado === "ia-caida").length, 1);
   fs.rmSync(ruta, { force: true });
 });
+
+test("volver a subir pedidos ya subidos (cancelados en Dropi): pide confirmación, ignora el filtro de estados y no los toma por repetidos", async () => {
+  const { s, ruta, subidos } = armar({
+    pedidos: [{ id: 1, EstadoPedido: 2, completo: { ...COMPLETO, EstadoPedido: 2 } }],
+  });
+  s.configurar({ automatico: true, dryRun: false, estados: [0, 3] });
+  // estaba subido de antes
+  s.registrarResultado(1, "subido", "creado en Dropi #100537240", { dropi: { id: "100537240" } });
+  await s.tick({ forzar: true });
+  assert.equal(subidos.length, 0, "subido y Confirmado: no se toca");
+  assert.throws(() => s.resubir([1]), /Confirma que ya cancelaste/);
+  const r = s.resubir(["1"], { confirmoCancelados: true, quien: "ana" });
+  assert.deepEqual([r.ok, r.resubidos], [true, 1]);
+  for (let i = 0; i < 60 && !subidos.length; i++) await new Promise((x) => setTimeout(x, 50));
+  await new Promise((x) => setTimeout(x, 100));
+  assert.equal(subidos.length, 1, "se volvió a subir aunque está Confirmado");
+  assert.equal(s.estadoPedido(1).accion, "subido");
+  fs.rmSync(ruta, { force: true });
+});

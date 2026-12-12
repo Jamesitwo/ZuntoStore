@@ -9,6 +9,7 @@ import { useInboxBot } from "../lib/botInbox";
 import { AnalisisPedido } from "./AnalisisPedido";
 import { IdPedidoLucidBot } from "./IdPedidoLucidBot";
 import { ProductosAgotados } from "./ProductosAgotados";
+import { VolverASubir } from "./VolverASubir";
 import { SubidasRepetidas } from "./SubidasRepetidas";
 import { ReglasEnvio, type ConfigEnvio, type ReglaProducto } from "./ReglasEnvio";
 import { SesionesSubida } from "./SesionesSubida";
@@ -1503,6 +1504,8 @@ export function SubidaDropi() {
           <ProductosAgotados />
 
           <SubidasRepetidas />
+
+          <VolverASubir />
 
           {ultimos.some((u) => REINTENTABLES.includes(u.accion)) ? (
             <div className="banner warn" style={{ marginTop: 4 }}>
