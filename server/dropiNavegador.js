@@ -1681,6 +1681,46 @@ export function crearDropiNavegador(config = {}) {
       }
     },
 
+    /**
+     * Llama a la API de Dropi DESDE la pagina de Dropi del navegador del
+     * servidor (con su token y su origen), para cuando la llamada directa
+     * desde el servidor es rechazada (401/403) aunque la sesion sirva.
+     * -> { status, texto } | { ok:false, ocupado?, detalle }
+     */
+    async llamarApi(ruta, { method = "GET", body } = {}) {
+      if (subidaEnCurso) return { ok: false, ocupado: true, detalle: "Dropi está ocupado subiendo un pedido." };
+      const abierto = Boolean(pagina && !pagina.isClosed());
+      subidaEnCurso = true;
+      try {
+        const p = await asegurar();
+        if (!/^https:\/\/app\.dropi\.co\//.test(p.url())) {
+          await p.goto("https://app.dropi.co/dashboard/home", { waitUntil: "domcontentloaded" });
+        }
+        return await p.evaluate(
+          async ({ url, method, body }) => {
+            const token = String(localStorage.getItem("DROPI_token") || "").replace(/"/g, "").trim();
+            if (!token) return { status: 401, texto: "sin token en la página" };
+            const r = await fetch(url, {
+              method,
+              headers: {
+                accept: "application/json",
+                ...(body !== undefined ? { "content-type": "application/json" } : {}),
+                "X-Authorization": `Bearer ${token}`,
+              },
+              body: body !== undefined ? JSON.stringify(body) : undefined,
+            });
+            return { status: r.status, texto: await r.text() };
+          },
+          { url: `https://api.dropi.co/api${ruta}`, method, body },
+        );
+      } catch (e) {
+        return { ok: false, detalle: `No se pudo llamar a Dropi desde el navegador: ${e?.message ?? e}` };
+      } finally {
+        if (!abierto) await this.cerrar().catch(() => {});
+        subidaEnCurso = false;
+      }
+    },
+
     /** Espera a que se habilite «Enviar al cliente» (se usa en pruebas). */
     async esperarBotonCrear(p) {
       const r = await esperarBotonCrear(p);

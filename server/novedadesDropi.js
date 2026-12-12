@@ -89,7 +89,7 @@ export function ultimaNovedad(orden = {}) {
   };
 }
 
-export function crearNovedadesDropi({ ruta, obtenerSesion, fetchImpl = (...a) => fetch(...a), base = API_DROPI, log = console, buscarPedido = null } = {}) {
+export function crearNovedadesDropi({ ruta, obtenerSesion, llamarEnNavegador = null, fetchImpl = (...a) => fetch(...a), base = API_DROPI, log = console, buscarPedido = null } = {}) {
   const leer = () => {
     try {
       return { novedades: {}, ultima: null, ...JSON.parse(fs.readFileSync(ruta, "utf8")) };
@@ -108,7 +108,20 @@ export function crearNovedadesDropi({ ruta, obtenerSesion, fetchImpl = (...a) =>
       headers: { accept: "application/json", "x-authorization": `Bearer ${sesion.token}`, origin: "https://app.dropi.co", referer: "https://app.dropi.co/" },
       signal: AbortSignal.timeout(30000),
     });
-    if (r.status === 401 || r.status === 403) throw new Error("La sesión de Dropi del servidor venció: actualízala en Ajustes → Subida a Dropi");
+    if (r.status === 401 || r.status === 403) {
+      // la llamada directa puede fallar aunque la sesion sirva: desde la pagina
+      if (llamarEnNavegador) {
+        const n = await llamarEnNavegador(ruta2, {});
+        if (n && n.ok !== false && n.status !== 401 && n.status !== 403) {
+          try {
+            return JSON.parse(n.texto);
+          } catch {
+            return null;
+          }
+        }
+      }
+      throw new Error(`Dropi rechazó la sesión del servidor (HTTP ${r.status}): vuelve a ponerla en Ajustes → Subida a Dropi`);
+    }
     const j = await r.json().catch(() => null);
     return j;
   }

@@ -162,6 +162,8 @@ export function crearServiciosCuenta({ cuenta, config, inter, turnoDropi = null 
     // ordenes ya creadas en Dropi (cancelar / volver a subir), con la sesion del servidor
     dropiOrdenes: crearDropiOrdenes({
       obtenerSesion: () => (turnoDropi ? turnoDropi(cuenta.id, navPropio, () => navPropio.leerSesionApi()) : navPropio.leerSesionApi()),
+      llamarEnNavegador: (ruta, op) =>
+        turnoDropi ? turnoDropi(cuenta.id, navPropio, () => navPropio.llamarApi(ruta, op)) : navPropio.llamarApi(ruta, op),
     }),
   });
   // foto diaria del catalogo de Dropi (agente de productos ganadores): usa
@@ -187,6 +189,8 @@ export function crearServiciosCuenta({ cuenta, config, inter, turnoDropi = null 
     ruta: path.join(config.CATALOGO_DIR, "novedades.json"),
     obtenerSesion: () =>
       turnoDropi ? turnoDropi(cuenta.id, navPropio, () => navPropio.leerSesionApi()) : navPropio.leerSesionApi(),
+    llamarEnNavegador: (ruta, op) =>
+      turnoDropi ? turnoDropi(cuenta.id, navPropio, () => navPropio.llamarApi(ruta, op)) : navPropio.llamarApi(ruta, op),
   });
   // clave de la API de ESTA cuenta (la variable API_KEY solo vale para la 1)
   const apiKeys = crearApiKeys({ ruta: config.APIKEY_CONFIG, claveEnv: config.API_KEY });

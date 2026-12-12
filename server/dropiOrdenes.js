@@ -15,8 +15,35 @@ export const esCancelable = (estado) => CANCELABLES.has(String(estado ?? "").tri
 /** Telefono de 10 digitos (sin +57). */
 export const tel10 = (t) => String(t ?? "").replace(/\D/g, "").slice(-10);
 
-export function crearDropiOrdenes({ obtenerSesion, fetchImpl = (...a) => fetch(...a), base = API_DROPI, timeoutMs = 30000 } = {}) {
-  async function llamar(sesion, ruta, { method = "GET", body } = {}) {
+export function crearDropiOrdenes({ obtenerSesion, llamarEnNavegador = null, fetchImpl = (...a) => fetch(...a), base = API_DROPI, timeoutMs = 30000 } = {}) {
+  // si Dropi rechaza la llamada directa del servidor (401/403) se repite desde
+  // la pagina de Dropi del navegador del servidor; si ahi funciona, se sigue
+  // por el navegador un rato (la llamada directa no sirve desde este servidor)
+  let porNavegadorHasta = 0;
+
+  async function llamar(sesion, ruta, opciones = {}) {
+    if (llamarEnNavegador && Date.now() < porNavegadorHasta) return llamarNavegador(ruta, opciones);
+    const r = await llamarDirecto(sesion, ruta, opciones);
+    if (!r.auth || !llamarEnNavegador) return r;
+    const n = await llamarNavegador(ruta, opciones);
+    if (!n.auth && !n.error) porNavegadorHasta = Date.now() + 30 * 60000;
+    return n.error ? { ...r, motivoNavegador: n.error } : n;
+  }
+
+  async function llamarNavegador(ruta, opciones) {
+    const n = await llamarEnNavegador(ruta, opciones);
+    if (!n || n.ok === false) return { error: n?.detalle ?? "no se pudo usar el navegador del servidor" };
+    if (n.status === 401 || n.status === 403) return { auth: true, status: n.status, texto: String(n.texto ?? "").slice(0, 300) };
+    let j = null;
+    try {
+      j = JSON.parse(n.texto);
+    } catch {
+      /* no es JSON */
+    }
+    return { status: n.status, j, texto: String(n.texto ?? "").slice(0, 300) };
+  }
+
+  async function llamarDirecto(sesion, ruta, { method = "GET", body } = {}) {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), timeoutMs);
     try {
@@ -32,7 +59,7 @@ export function crearDropiOrdenes({ obtenerSesion, fetchImpl = (...a) => fetch(.
         },
         body: body !== undefined ? JSON.stringify(body) : undefined,
       });
-      if (r.status === 401 || r.status === 403) return { auth: true, status: r.status };
+      if (r.status === 401 || r.status === 403) return { auth: true, status: r.status, texto: (await r.text().catch(() => "")).slice(0, 300) };
       const texto = await r.text();
       let j = null;
       try {
@@ -60,7 +87,7 @@ export function crearDropiOrdenes({ obtenerSesion, fetchImpl = (...a) => fetch(.
     const k = String(id ?? "").replace(/\D/g, "");
     if (!k) return { ok: false, motivo: "id inválido" };
     const r = await llamar(s, `/orders/myorders/v2/${k}?warranty=false`);
-    if (r.auth) return { ok: false, motivo: "la sesión de Dropi venció", auth: true };
+    if (r.auth) return { ok: false, motivo: `Dropi rechazó la sesión (HTTP ${r.status}${r.texto ? `: ${r.texto.slice(0, 120)}` : ""})`, auth: true };
     if (r.error) return { ok: false, motivo: r.error };
     const o = r.j?.objects;
     if (!r.j?.isSuccess || !o) return { ok: false, motivo: r.j?.message || `Dropi respondió HTTP ${r.status}` };
@@ -91,7 +118,7 @@ export function crearDropiOrdenes({ obtenerSesion, fetchImpl = (...a) => fetch(.
       method: "PUT",
       body: { status: "CANCELADO", reasonComment: `Otros: ${texto}` },
     });
-    if (r.auth) return { ok: false, motivo: "la sesión de Dropi venció", auth: true };
+    if (r.auth) return { ok: false, motivo: `Dropi rechazó la sesión (HTTP ${r.status}${r.texto ? `: ${r.texto.slice(0, 120)}` : ""})`, auth: true };
     if (r.error) return { ok: false, motivo: r.error };
     if (r.j?.isSuccess === false) return { ok: false, motivo: r.j?.message || "Dropi no la canceló" };
     if (r.status >= 400) return { ok: false, motivo: r.j?.message || `Dropi respondió HTTP ${r.status}` };

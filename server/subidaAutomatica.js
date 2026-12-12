@@ -2369,7 +2369,7 @@ export function crearSubidaAutomatica({
       for (const id of lista) {
         actividad(`dropi: orden ${id}`);
         const d = await dropiOrdenes.detalle(id, sesion);
-        if (d.auth) throw new ErrorApi(401, "La sesión de Dropi del servidor venció: actualízala en Ajustes → Subida a Dropi");
+        if (d.auth) throw new ErrorApi(401, `La sesión de Dropi del servidor no sirvió para la API (${d.motivo}). Si la acabas de poner, avísale al soporte de Zunto con este mensaje.`);
         const f = { id, ok: d.ok, motivo: d.ok ? "" : d.motivo, ...(d.ok ? d.orden : {}) };
         // pedido de LucidSales: el que la subida guardo con esta orden, o uno
         // (no cancelado) con el mismo telefono
