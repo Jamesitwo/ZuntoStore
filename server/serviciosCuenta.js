@@ -27,6 +27,7 @@ import { crearProgramados } from "./programados.js";
 import { crearEtiquetas } from "./etiquetas.js";
 import { crearCatalogoDropi } from "./catalogoDropi.js";
 import { crearAlertasPrecio } from "./alertasPrecio.js";
+import { crearDropiOrdenes } from "./dropiOrdenes.js";
 import { crearBotsTienda } from "./botsTienda.js";
 
 /**
@@ -157,6 +158,10 @@ export function crearServiciosCuenta({ cuenta, config, inter, turnoDropi = null 
     programados,
     etiquetas,
     alPrecioDropi: (info) => alertasPrecio?.registrar(info),
+    // ordenes ya creadas en Dropi (cancelar / volver a subir), con la sesion del servidor
+    dropiOrdenes: crearDropiOrdenes({
+      obtenerSesion: () => (turnoDropi ? turnoDropi(cuenta.id, navPropio, () => navPropio.leerSesionApi()) : navPropio.leerSesionApi()),
+    }),
   });
   // foto diaria del catalogo de Dropi (agente de productos ganadores): usa
   // el token de la sesion de esta cuenta, leido en su turno del navegador

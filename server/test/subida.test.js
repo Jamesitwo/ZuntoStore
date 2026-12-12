@@ -74,6 +74,7 @@ function armar(overrides = {}) {
     intentos: overrides.intentos,
     programados: overrides.programados,
     alPrecioDropi: overrides.alPrecioDropi,
+    dropiOrdenes: overrides.dropiOrdenes,
     etiquetas: overrides.etiquetas,
     asignacion: overrides.asignacion,
   });
@@ -1988,5 +1989,37 @@ test("volver a subir pedidos ya subidos (cancelados en Dropi): pide confirmació
   await new Promise((x) => setTimeout(x, 100));
   assert.equal(subidos.length, 1, "se volvió a subir aunque está Confirmado");
   assert.equal(s.estadoPedido(1).accion, "subido");
+  fs.rmSync(ruta, { force: true });
+});
+
+test("órdenes de Dropi por id: revisar no toca nada; cancelar y volver a subir con otra transportadora", async () => {
+  const canceladas = [];
+  const dropiOrdenes = {
+    sesion: async () => ({ ok: true, token: "t" }),
+    detalle: async (id) =>
+      ({
+        90000: { ok: true, orden: { id: "90000", estado: "PENDIENTE", cancelable: true, telefono: "3001234567", nombre: "Ana" } },
+        90001: { ok: true, orden: { id: "90001", estado: "GUIA_GENERADA", cancelable: false, telefono: "3001234567", guia: "99" } },
+      })[id] ?? { ok: false, motivo: "Esta orden no le pertenece" },
+    cancelar: async (id) => (canceladas.push(String(id)), { ok: true }),
+  };
+  const { s, ruta, subidos } = armar({
+    pedidos: [{ id: 1, EstadoPedido: 2, Movil: "+573001234567", completo: { ...COMPLETO, EstadoPedido: 2 } }],
+    dropiOrdenes,
+  });
+  s.configurar({ automatico: true, dryRun: false, estados: [0, 3] });
+  const rev = await s.operacionDropi({ ids: ["90000", "90001", "90002"], accion: "revisar" });
+  assert.equal(canceladas.length, 0, "revisar no cancela");
+  assert.deepEqual(rev.resumen, { total: 3, encontradas: 2, cancelables: 1, conPedido: 2, canceladas: 0, aSubir: 0 });
+  assert.equal(rev.filas[0].pedido.id, "1");
+  await assert.rejects(() => s.operacionDropi({ ids: ["90000"], accion: "cancelar-y-subir" }), /Confirma la operación/);
+  const r = await s.operacionDropi({ ids: ["90000", "90001"], accion: "cancelar-y-subir", transportadora: 3, confirmo: true, quien: "ana" });
+  assert.deepEqual(canceladas, ["90000"]);
+  assert.match(r.filas[0].resultado, /cancelada en Dropi; se vuelve a subir/);
+  assert.match(r.filas[1].resultado, /no se puede cancelar: está en «GUIA_GENERADA» \(con guía\)/);
+  for (let i = 0; i < 60 && !subidos.length; i++) await new Promise((x) => setTimeout(x, 50));
+  await new Promise((x) => setTimeout(x, 100));
+  assert.equal(subidos.length, 1);
+  assert.deepEqual(subidos[0].transportadoras, [3], "solo la transportadora elegida");
   fs.rmSync(ruta, { force: true });
 });

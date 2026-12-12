@@ -721,6 +721,8 @@ export function crearSubidaAutomatica({
   programados = null,
   // etiquetas de pedidos (crearEtiquetas): la del motivo cuando no se sube
   etiquetas = null,
+  // ordenes ya creadas en Dropi (crearDropiOrdenes): cancelar / volver a subir
+  dropiOrdenes = null,
   // precio del proveedor visto en la ficha de Dropi (alertas de cambio de precio)
   alPrecioDropi = null,
 }) {
@@ -1680,6 +1682,9 @@ export function crearSubidaAutomatica({
             chatUrl: conv?.meta?.chatUrl ?? conv?.meta?.chat_url ?? conv?.meta?.inboxUrl ?? "",
           };
           const plan = planEnvio(c, resumen, { oficina: aOficina ? "Inter Rapidísimo" : null });
+          // «volver a subir» con cambio de transportadora: solo esa
+          const tResubir = Number(c.resubidos?.[id]?.hecho ? 0 : c.resubidos?.[id]?.transportadora);
+          if (tResubir && TRANSPORTADORAS_VALIDAS.includes(tResubir) && !aOficina) plan.transportadoras = [tResubir];
           intento.envio = {
             transportadoras: plan.transportadoras,
             tope: plan.maxEnvio ?? null,
@@ -2317,13 +2322,108 @@ export function crearSubidaAutomatica({
 
     /** Vuelve a habilitar TODOS los pedidos en revisión (p. ej. tras arreglar la configuración). */
     /**
+     * Ordenes de Dropi por id (las que pasa un proveedor): revisa su estado y
+     * a que pedido de LucidSales corresponden; con confirmacion cancela en
+     * Dropi las pendientes y, si se pide, vuelve a subir esos pedidos (con
+     * otra transportadora si se elige).
+     *   accion: "revisar" | "cancelar" | "cancelar-y-subir"
+     */
+    async operacionDropi({ ids = [], accion = "revisar", transportadora = null, motivo = "", confirmo = false, quien = "" } = {}) {
+      if (!dropiOrdenes) throw new ErrorApi(503, "Las órdenes de Dropi no están disponibles en este servidor");
+      const lista = [...new Set((Array.isArray(ids) ? ids : []).map((x) => String(x ?? "").replace(/\D/g, "")).filter((x) => x.length >= 5))].slice(0, 300);
+      if (!lista.length) throw new ErrorApi(400, "Pega al menos un ID de orden de Dropi");
+      const cambia = accion === "cancelar" || accion === "cancelar-y-subir";
+      if (cambia && confirmo !== true) throw new ErrorApi(400, "Confirma la operación: cancelar en Dropi no se puede deshacer");
+      const sesion = await dropiOrdenes.sesion();
+      const c = leer();
+      // pedidos de LucidSales: por la orden de Dropi que guardo la subida y por telefono
+      const porDropi = new Map();
+      for (const [k, v] of Object.entries(c.procesados ?? {})) {
+        const d = v?.dropi?.id ?? String(v?.detalle ?? "").match(/#(\d{8,})/)?.[1];
+        if (d) porDropi.set(String(d), k);
+      }
+      for (const [k, v] of Object.entries(c.resubidos ?? {})) if (v?.anterior?.idDropi) porDropi.set(String(v.anterior.idDropi), k);
+      const porTel = new Map();
+      for (const idEmpresa of tiendasARevisar(c)) {
+        for (let pagina = 1; pagina <= 30; pagina++) {
+          let lote = [];
+          try {
+            const r = await cliente.listarPedidos({ idEmpresa, page: pagina, itemsPerPage: POR_PAGINA, filtros: [{ name: "date", searchValues: [], sortOrder: "desc" }] });
+            lote = Array.isArray(r?.pedidos) ? r.pedidos : [];
+          } catch {
+            break;
+          }
+          for (const x of lote) {
+            const t = String(x?.Movil ?? "").replace(/\D/g, "").slice(-10);
+            if (!t) continue;
+            if (!porTel.has(t)) porTel.set(t, []);
+            porTel.get(t).push({ id: String(x?.id ?? ""), numero: x?.idPedido ?? null, tienda: Number(idEmpresa), estado: Number(x?.EstadoPedido), producto: String(x?.producto ?? "") });
+          }
+          if (lote.length < POR_PAGINA) break;
+        }
+      }
+      const filas = [];
+      const aSubir = [];
+      for (const id of lista) {
+        actividad(`dropi: orden ${id}`);
+        const d = await dropiOrdenes.detalle(id, sesion);
+        if (d.auth) throw new ErrorApi(401, "La sesión de Dropi del servidor venció: actualízala en Ajustes → Subida a Dropi");
+        const f = { id, ok: d.ok, motivo: d.ok ? "" : d.motivo, ...(d.ok ? d.orden : {}) };
+        // pedido de LucidSales: el que la subida guardo con esta orden, o uno
+        // (no cancelado) con el mismo telefono
+        const k = porDropi.get(id);
+        const candidatos = d.ok ? (porTel.get(d.orden.telefono) ?? []) : [];
+        const ped = (k && candidatos.find((x) => x.id === k)) || (k ? { id: k } : null) || candidatos.find((x) => x.estado !== 1) || candidatos[0] || null;
+        f.pedido = ped;
+        if (d.ok && cambia) {
+          if (/CANCELAD|REEMPLAZAD/i.test(d.orden.estado)) {
+            f.resultado = "ya estaba cancelada en Dropi";
+            f.cancelada = true;
+          } else if (!d.orden.cancelable) {
+            f.resultado = `no se puede cancelar: está en «${d.orden.estado}»${d.orden.guia ? " (con guía)" : ""}; hazlo a mano`;
+          } else {
+            const r = await dropiOrdenes.cancelar(id, motivo || (accion === "cancelar-y-subir" ? "Se vuelve a subir (cambio en la generación de guías o de transportadora)" : "Cancelada desde Zunto"), sesion);
+            f.cancelada = r.ok;
+            f.resultado = r.ok ? "cancelada en Dropi" : `no se canceló: ${r.motivo}`;
+          }
+          if (accion === "cancelar-y-subir" && f.cancelada) {
+            if (!ped?.id) f.resultado += "; no se encontró su pedido en LucidSales: súbelo a mano";
+            else if (ped.estado === 1) f.resultado += "; su pedido está Cancelado en LucidSales: no se vuelve a subir";
+            else {
+              aSubir.push(ped.id);
+              f.resultado += "; se vuelve a subir";
+            }
+          }
+        }
+        filas.push(f);
+      }
+      let subidos = 0;
+      if (aSubir.length) subidos = this.resubir(aSubir, { confirmoCancelados: true, quien, transportadora }).resubidos;
+      const cuenta = (fn) => filas.filter(fn).length;
+      log.log?.(`[dropi] ${quien || "?"} ${accion} de ${lista.length} orden(es): ${cuenta((f) => f.cancelada)} canceladas, ${subidos} a volver a subir`);
+      return {
+        ok: true,
+        accion,
+        filas,
+        resumen: {
+          total: lista.length,
+          encontradas: cuenta((f) => f.ok),
+          cancelables: cuenta((f) => f.ok && f.cancelable),
+          conPedido: cuenta((f) => f.pedido?.id),
+          canceladas: cuenta((f) => f.cancelada),
+          aSubir: subidos,
+        },
+      };
+    },
+
+    /**
      * Volver a subir pedidos que ya estaban en Dropi y una persona CANCELO alla
      * (p. ej. el proveedor cambio la generacion de guias). Se olvida el
      * resultado anterior (queda en el historial), no cuentan como repetidos y
      * se suben ya, con todas las validaciones. Solo con la confirmacion de que
      * se cancelaron en Dropi: si no, quedarian dobles.
      */
-    resubir(ids = [], { confirmoCancelados = false, quien = "" } = {}) {
+    resubir(ids = [], { confirmoCancelados = false, quien = "", transportadora = null } = {}) {
       if (confirmoCancelados !== true) throw new ErrorApi(400, "Confirma que ya cancelaste esas órdenes en Dropi (si no, quedarían dobles)");
       const lista = [...new Set((Array.isArray(ids) ? ids : []).map((x) => String(x ?? "").replace(/\D/g, "")).filter(Boolean))].slice(0, 500);
       if (!lista.length) throw new ErrorApi(400, "No llegó ningún id de pedido");
@@ -2333,9 +2433,11 @@ export function crearSubidaAutomatica({
       c.duplicadosAprobados = c.duplicadosAprobados ?? {};
       for (const k of lista) {
         const previo = c.procesados?.[k];
+        const t = Number(transportadora);
         c.resubidos[k] = {
           ts,
           quien: String(quien || "").slice(0, 80),
+          ...(t && TRANSPORTADORAS_VALIDAS.includes(t) ? { transportadora: t } : {}),
           anterior: previo ? { accion: previo.accion, idDropi: previo.dropi?.id ?? null, ts: previo.ts ?? null } : null,
         };
         if (c.procesados) delete c.procesados[k];

@@ -2026,6 +2026,25 @@ export function crearManejador({
       throw new ErrorApi(404, "Ruta del catálogo no encontrada");
     }
 
+    // ---- POST /api/subida/dropi-ordenes ----
+    // { ids: [ids de Dropi], accion: "revisar"|"cancelar"|"cancelar-y-subir",
+    //   transportadora?, motivo?, confirmo }
+    if (req.method === "POST" && ruta === "/api/subida/dropi-ordenes") {
+      autorizar(req);
+      const cuerpo = (await leerCuerpo(req)) ?? {};
+      const accion = ["revisar", "cancelar", "cancelar-y-subir"].includes(cuerpo.accion) ? cuerpo.accion : "revisar";
+      const r = await subida.operacionDropi({
+        ids: cuerpo.ids,
+        accion,
+        transportadora: cuerpo.transportadora ?? null,
+        motivo: cuerpo.motivo ?? "",
+        confirmo: cuerpo.confirmo === true,
+        quien: usuarioDe(req) ?? "",
+      });
+      json(res, 200, r);
+      return;
+    }
+
     // ---- POST /api/subida/probar ----
     // Ejecuta una vuelta ahora mismo aunque este apagado.
     if (req.method === "POST" && ruta === "/api/subida/probar") {
