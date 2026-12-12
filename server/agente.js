@@ -717,10 +717,14 @@ function aArreglo(v) {
  * en el campo top-level `producto` del pedido; el `product_id` NO es un nombre
  * util para comparar (es un numero: "55772").
  */
+/** Codigo interno en vez de nombre ("ls-prod-94923", "prod-123", "94923"): no sirve para comparar. */
+export const esCodigoProducto = (t) => /^(?:[a-z]{1,4}-)*(?:prod(?:ucto)?-?)?\d+$/i.test(String(t ?? "").trim());
+
 function nombreDeLinea(it) {
-  return String(
-    it?.name ?? it?.nombre ?? it?.product_name ?? it?.productName ?? it?.title ?? "",
-  ).trim();
+  const nombre = [it?.name, it?.nombre, it?.product_name, it?.productName, it?.title]
+    .map((x) => String(x ?? "").trim())
+    .find((x) => x && !esCodigoProducto(x));
+  return nombre ?? "";
 }
 
 /** "2 x Copa: Blanca; Tamaño: 150 cm" si el pedido trae productos con variantes; "" si no. */
@@ -756,7 +760,7 @@ function productosDeLineas(lineas, productoTop, observaciones = []) {
       id: String(it?.product_id ?? it?.id ?? ""),
       // el nombre de la linea manda; si no viene, el `producto` del pedido
       // (en un pedido de una sola linea es el nombre real del producto)
-      nombre: nombreDeLinea(it) || (lineas.length === 1 ? productoTop : ""),
+      nombre: nombreDeLinea(it) || (lineas.length === 1 && !esCodigoProducto(productoTop) ? productoTop : ""),
     };
     if (conVariantes(it)) {
       for (const v of it.variations) {

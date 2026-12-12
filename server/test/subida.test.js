@@ -2023,3 +2023,16 @@ test("órdenes de Dropi por id: revisar no toca nada; cancelar y volver a subir 
   assert.deepEqual(subidos[0].transportadoras, [3], "solo la transportadora elegida");
   fs.rmSync(ruta, { force: true });
 });
+
+test("nombre de producto que llega como código («ls-prod-94923»): se busca el nombre real", async () => {
+  const { completarNombres } = await import("../subidaAutomatica.js");
+  const { resumenDePedido } = await import("../agente.js");
+  const r = resumenDePedido({ id: 1, producto: "ls-prod-94923", Json: [{ product_id: 94923, name: "ls-prod-94923", quantity: 1, price: 189900 }] });
+  assert.equal(r.productos[0].nombre, "", "un código no sirve de nombre");
+  await completarNombres({ obtenerProducto: async () => ({ Nombre: "Mezclador Electrico Industrial" }) }, r);
+  assert.equal(r.productos[0].nombre, "Mezclador Electrico Industrial");
+  // con el nombre normal no se toca
+  const r2 = resumenDePedido({ id: 2, producto: "Taladro 68V", Json: [{ product_id: 1, name: "Taladro 68V", quantity: 1 }] });
+  await completarNombres({ obtenerProducto: async () => { throw new Error("no debería llamar"); } }, r2);
+  assert.equal(r2.productos[0].nombre, "Taladro 68V");
+});

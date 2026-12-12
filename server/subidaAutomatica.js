@@ -16,7 +16,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { ErrorApi } from "./errores.js";
-import { ejecutarAgente, parsearPrecio, resumenDePedido, textoVariantes } from "./agente.js";
+import { ejecutarAgente, esCodigoProducto, parsearPrecio, resumenDePedido, textoVariantes } from "./agente.js";
 import { varianteDeProducto } from "./variantes.js";
 import { cambiarEstado, construirBody } from "./estado.js";
 import { direccionConReferencias, recogeEnOficina, validarDireccion } from "./direccionColombia.js";
@@ -64,10 +64,12 @@ const DIAS_ENTREGA = 5;
  */
 export async function completarNombres(cliente, resumen) {
   const prods = resumen?.productos ?? [];
-  if (prods.length < 2) return;
+  // con uno solo ya viene el nombre del pedido; salvo que sea un codigo
+  // ("ls-prod-94923"): entonces tambien se busca el nombre del producto
+  if (prods.length < 2 && !prods.some((x) => !x.nombre || esCodigoProducto(x.nombre))) return;
   const cache = new Map();
   for (const x of prods) {
-    if (x.nombre || !x.id) continue;
+    if ((x.nombre && !esCodigoProducto(x.nombre)) || !x.id) continue;
     try {
       if (!cache.has(x.id)) cache.set(x.id, await cliente.obtenerProducto(x.id));
       const p = cache.get(x.id);
