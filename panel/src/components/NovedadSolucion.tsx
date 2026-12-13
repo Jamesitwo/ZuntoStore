@@ -219,9 +219,9 @@ export function ConfigSolucion({ alCambiar }: { alCambiar: () => void }) {
       <summary className="card-title">⚙️ Solución automática {c.resolverSolo ? "· resuelve solo" : "· propone y tú apruebas"}</summary>
       <p className="muted small">
         Zunto lee lo que responde el cliente (cada 20 min) y arma la solución: otra fecha (dentro de los días que deja Dropi), nueva
-        dirección (solo si valida), punto Drop (de tu lista) o devolución. Si algo no está claro, te la deja a ti. Sin respuesta: recordatorio
+        dirección (solo si valida), punto Drop (de tu lista) o devolución, esta solo si el cliente la pide explícitamente. Si algo no está claro, te la deja a ti. Sin respuesta: recordatorio
         a las 4 h y a las 12 h (de 8 a. m. a 8 p. m.); a 6 h del vencimiento, las de fecha o «no lo encontraron» se vuelven a ofrecer mañana y
-        las de dirección quedan para ti.
+        las demás quedan para ti (nunca se devuelve un pedido sin que el cliente lo pida).
       </p>
       <label className="check-linea">
         <input type="checkbox" checked={c.resolverSolo} onChange={(e) => void cambiar({ resolverSolo: e.target.checked })} />{" "}

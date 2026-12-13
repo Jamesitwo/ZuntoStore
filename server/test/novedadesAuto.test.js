@@ -60,7 +60,8 @@ test("decidir con lo que entendió la IA", () => {
   assert.equal(decidir({ intencion: "direccion", direccion: "Calle 52 # 48-20", seguro: true }, { tipo: "direccion", opciones: OPC }, HOY).tipo, "corregir");
   assert.equal(decidir({ intencion: "punto", seguro: true }, f, HOY).accion, "punto");
   assert.equal(decidir({ intencion: "punto", seguro: true }, { tipo: "ausente", opciones: OPC.filter((o) => o.id !== 12) }, HOY).accion, "revisar");
-  assert.equal(decidir({ intencion: "devolucion", seguro: true }, f, HOY).tipo, "devolucion");
+  assert.equal(decidir({ intencion: "devolucion", frase: "ya no lo quiero, devuélvanlo", seguro: true }, f, HOY).tipo, "devolucion");
+  assert.equal(decidir({ intencion: "devolucion", seguro: true }, f, HOY).accion, "revisar", "sin la frase del cliente no hay devolución");
   assert.equal(decidir({ intencion: "fecha", fechaISO: "2026-12-15", seguro: false }, f, HOY).accion, "revisar");
   assert.equal(decidir({ intencion: "asesor", seguro: true }, f, HOY).accion, "revisar");
   assert.equal(decidir({ intencion: "nada" }, f, HOY).accion, "esperar");
@@ -69,7 +70,7 @@ test("decidir con lo que entendió la IA", () => {
 test("sin respuesta: fecha/ausente se vuelve a ofrecer mañana; dirección queda para revisar", () => {
   assert.deepEqual(porDefecto({ tipo: "ausente", opciones: OPC }, HOY), { accion: "resolver", tipo: "fecha", fecha: "2026-12-13", motivo: "sin respuesta: se vuelve a ofrecer mañana" });
   assert.equal(porDefecto({ tipo: "direccion", opciones: OPC }, HOY).accion, "revisar");
-  assert.equal(porDefecto({ tipo: "cancelado", opciones: OPC }, HOY).tipo, "devolucion");
+  assert.equal(porDefecto({ tipo: "cancelado", opciones: OPC }, HOY).accion, "revisar", "nunca devolución sin que el cliente la pida");
 });
 
 function armar({ chat = [], ia = null, resolverSolo = true, valida = "valida", hora = HOY } = {}) {

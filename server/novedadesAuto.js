@@ -169,12 +169,13 @@ export const PROMPT_NOVEDAD = `Eres el asistente de una tienda en Colombia. Un p
  "fechaISO": "AAAA-MM-DD" o "",
  "direccion": "" ,
  "referencias": "",
+ "frase": "la frase exacta del cliente que lo muestra",
  "resumen": "una frase con lo que pidió",
  "seguro": true|false}
 - "fecha": quiere que se lo lleven otro día (fechaISO con el día exacto si se puede saber; "mañana", "el viernes"... se calculan con la fecha de hoy).
 - "direccion": da una dirección nueva o corregida (pon la dirección completa en "direccion" y barrio, apto, color de la casa, etc. en "referencias").
 - "punto": prefiere recogerlo en un punto / oficina de la transportadora.
-- "devolucion": ya no lo quiere, que lo devuelvan.
+- "devolucion": SOLO si el cliente dice EXPLÍCITAMENTE que ya no lo quiere, que lo cancela o que lo devuelvan (pon su frase exacta en "frase"). Si solo duda, se queja, no tiene el dinero hoy o no contesta, NO es devolución.
 - "misma": que lo vuelvan a llevar a la misma dirección sin dar fecha.
 - "asesor": pide hablar con una persona o pregunta algo que no se puede resolver solo.
 - "nada": no respondió nada útil todavía.
@@ -206,8 +207,10 @@ export function decidir(interp, fila, ms = Date.now()) {
     return { accion: "punto", tipo: "punto", motivo: resumen };
   }
   if (i.intencion === "devolucion") {
+    // solo con la frase del cliente pidiendolo
+    if (!String(i.frase ?? "").trim()) return { accion: "revisar", motivo: `parece que no lo quiere, pero no lo dijo claramente: ${resumen}` };
     if (!opcionPara("devolucion", opciones)) return { accion: "revisar", motivo: "pide devolución, pero Dropi no la ofrece en esta novedad" };
-    return { accion: "resolver", tipo: "devolucion", motivo: resumen };
+    return { accion: "resolver", tipo: "devolucion", motivo: `el cliente pidió la devolución: «${String(i.frase).trim().slice(0, 150)}»` };
   }
   return { accion: "revisar", motivo: resumen || "respuesta no reconocida" };
 }
@@ -217,9 +220,6 @@ export function porDefecto(fila, ms = Date.now()) {
   const opciones = fila?.opciones ?? [];
   if (fila?.tipo === "fecha" || fila?.tipo === "ausente") {
     if (opcionPara("fecha", opciones)) return { accion: "resolver", tipo: "fecha", fecha: diaColombia(ms, 1), motivo: "sin respuesta: se vuelve a ofrecer mañana" };
-  }
-  if (fila?.tipo === "cancelado" && opcionPara("devolucion", opciones)) {
-    return { accion: "resolver", tipo: "devolucion", motivo: "sin respuesta y el pedido fue rechazado: devolución" };
   }
   return { accion: "revisar", motivo: "el cliente no respondió: decide tú" };
 }

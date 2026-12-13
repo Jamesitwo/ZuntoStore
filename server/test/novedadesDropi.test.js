@@ -23,7 +23,7 @@ test("clasifica las novedades de la transportadora", () => {
 test("sugiere solo entre las soluciones que Dropi permite; punto Drop si está", () => {
   assert.equal(sugerirSolucion("direccion", OPC).principal.id, 24);
   assert.equal(sugerirSolucion("fecha", OPC).principal.id, 13);
-  assert.equal(sugerirSolucion("cancelado", OPC).principal.id, 8);
+  assert.equal(sugerirSolucion("cancelado", OPC).principal, null, "la devolución nunca se sugiere");
   assert.equal(sugerirSolucion("direccion", OPC).puntoDrop.id, 12);
   const sinDrop = OPC.filter((o) => o.id !== 12);
   assert.equal(sugerirSolucion("cobertura", sinDrop).principal.id, 2);

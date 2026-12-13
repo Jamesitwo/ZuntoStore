@@ -84,8 +84,9 @@ export function sugerirSolucion(tipo, opciones = []) {
     direccion: [/completar|corregir/, /nueva direcci/],
     ausente: [/fecha asignada/, /misma direcci/, /nueva direcci/],
     fecha: [/fecha asignada/],
-    cancelado: [/devoluci/],
-    cobertura: [/droop|drop/, /cambio de ciudad/, /devoluci/],
+    // la devolucion NUNCA se sugiere: solo si el cliente la pide explicitamente
+    cancelado: [],
+    cobertura: [/droop|drop/, /cambio de ciudad/],
     otro: [],
   }[tipo] ?? [];
   let principal = null;
@@ -626,7 +627,7 @@ export function crearNovedadesDropi({ ruta, obtenerSesion, llamarEnNavegador = n
     const filas = Object.values(d.novedades).map((n) => {
       const desde = msDeFechaDropi(n.desde) ?? (Date.parse(n.visto) || null);
       const horas = desde ? (ahoraMs - desde) / 3600000 : null;
-      return { ...n, horas: horas === null ? null : Math.round(horas * 10) / 10, quedan: horas === null ? null : Math.round((HORAS_PLAZO - horas) * 10) / 10 };
+      return { ...n, sugerida: sugerirSolucion(n.tipo, n.opciones ?? []), horas: horas === null ? null : Math.round(horas * 10) / 10, quedan: horas === null ? null : Math.round((HORAS_PLAZO - horas) * 10) / 10 };
     });
     filas.sort((a, b) => (a.estado === "cerrada") - (b.estado === "cerrada") || (a.quedan ?? 999) - (b.quedan ?? 999));
     return { ok: true, ultima: d.ultima, corriendo, filas, config: { ...CONFIG_DEFECTO, ...(d.config ?? {}) }, puntos: (d.puntos ?? []).length, rango: rangoFechas(ahora()) };
