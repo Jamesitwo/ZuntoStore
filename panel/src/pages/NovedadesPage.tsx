@@ -153,6 +153,26 @@ export function NovedadesPage() {
   useEffect(cargar, [cargar]);
 
   const [avisando, setAvisando] = useState<string | null>(null);
+  const [marcadas, setMarcadas] = useState<Set<string>>(new Set());
+  const eliminar = async (ids: string[]) => {
+    if (!ids.length) return;
+    if (!window.confirm(ids.length === 1 ? `¿Eliminar la novedad ${ids[0]} de la lista? (en Dropi no cambia nada)` : `¿Eliminar ${ids.length} novedades de la lista? (en Dropi no cambia nada)`)) return;
+    try {
+      const x = await backend<{ ok: boolean; borradas: number }>("/api/novedades/eliminar", { method: "POST", body: { ids } });
+      toast.success(`${x.borradas} eliminada(s)`);
+      setMarcadas(new Set());
+      cargar();
+    } catch (e) {
+      toast.error(errMsg(e));
+    }
+  };
+  const marcar = (id: string) =>
+    setMarcadas((m) => {
+      const n = new Set(m);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
   const avisar = async (id: string) => {
     setAvisando(id);
     try {
@@ -220,6 +240,11 @@ export function NovedadesPage() {
             <span className="muted small" style={{ marginLeft: "auto" }}>
               {urgentes ? `⚠️ ${urgentes} con menos de 18 h` : null}
             </span>
+            {marcadas.size ? (
+              <button className="btn danger" onClick={() => void eliminar([...marcadas])}>
+                Eliminar {marcadas.size} seleccionada(s)
+              </button>
+            ) : null}
             <label className="small">
               <input type="checkbox" checked={verCerradas} onChange={(e) => setVerCerradas(e.target.checked)} /> Ver cerradas
             </label>
@@ -231,6 +256,14 @@ export function NovedadesPage() {
               <table className="table">
                 <thead>
                   <tr>
+                    <th>
+                      <input
+                        type="checkbox"
+                        checked={filas.length > 0 && filas.every((n) => marcadas.has(n.id))}
+                        onChange={(e) => setMarcadas(e.target.checked ? new Set(filas.map((n) => n.id)) : new Set())}
+                        aria-label="Seleccionar todas"
+                      />
+                    </th>
                     <th>Plazo</th>
                     <th>Orden / guía</th>
                     <th>Cliente</th>
@@ -242,6 +275,9 @@ export function NovedadesPage() {
                 <tbody>
                   {filas.map((n) => (
                     <tr key={n.id}>
+                      <td>
+                        <input type="checkbox" checked={marcadas.has(n.id)} onChange={() => marcar(n.id)} aria-label={`Seleccionar ${n.id}`} />
+                      </td>
                       <td>
                         <Quedan n={n} />
                       </td>
@@ -292,7 +328,10 @@ export function NovedadesPage() {
                           <button className="btn secondary" disabled={avisando === n.id} onClick={() => void avisar(n.id)}>
                             {avisando === n.id ? "Enviando…" : n.aviso?.ok ? "Volver a avisar" : "Avisar"}
                           </button>
-                        ) : null}
+                        ) : null}{" "}
+                        <button className="btn secondary" title="Quitar de la lista (en Dropi no cambia nada)" onClick={() => void eliminar([n.id])}>
+                          🗑
+                        </button>
                       </td>
                     </tr>
                   ))}

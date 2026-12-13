@@ -118,3 +118,24 @@ test("aviso con el id del pedido de LucidSales: se busca su orden de Dropi", asy
   assert.equal(r3.ok, false);
   assert.match(r3.detalle, /no tiene orden de Dropi/);
 });
+
+test("eliminar novedades; un id que Dropi no reconoce no se guarda", async () => {
+  const ruta = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "nov-")), "n.json");
+  let sesion = false;
+  const n = crearNovedadesDropi({
+    ruta,
+    log: {},
+    obtenerSesion: async () => (sesion ? { ok: true, token: "t" } : { ok: false }),
+    fetchImpl: async () => new Response(JSON.stringify({ isSuccess: false, status: 400, message: "Esta orden no le pertenece" })),
+  });
+  await n.recibir({ order_id: 8836666 });
+  await n.recibir({ order_id: 8872430 });
+  assert.equal(n.lista().filas.length, 2);
+  assert.deepEqual(n.eliminar(["8836666", "8872430", "1"]), { ok: true, borradas: 2 });
+  assert.equal(n.lista().filas.length, 0);
+  sesion = true;
+  const r = await n.recibir({ order_id: 8836666 });
+  assert.equal(r.ok, false);
+  assert.match(r.detalle, /no le pertenece/);
+  assert.equal(n.lista().filas.length, 0);
+});

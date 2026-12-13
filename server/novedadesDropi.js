@@ -192,6 +192,14 @@ export function crearNovedadesDropi({ ruta, obtenerSesion, llamarEnNavegador = n
       if (!id) return { ok: false, detalle: `El pedido ${pedidoId} de LucidSales no tiene orden de Dropi registrada en Zunto (¿se subió a mano?). Manda el order_id de Dropi.` };
       pedido = pedidoId;
     }
+    // un order_id corto (7 digitos) suele ser el id del pedido de LucidSales
+    if (id && !pedido && id.length < 8) {
+      const porPedido = limpio(dropiDePedido?.(id));
+      if (porPedido) {
+        pedido = id;
+        id = porPedido;
+      }
+    }
     if (!id && a.id !== undefined) {
       const suelto = limpio(a.id);
       const porPedido = limpio(dropiDePedido?.(suelto));
@@ -206,7 +214,12 @@ export function crearNovedadesDropi({ ruta, obtenerSesion, llamarEnNavegador = n
     try {
       const s = await obtenerSesion();
       if (!s?.ok || !s.token) throw new Error(s?.detalle || "No hay sesión de Dropi en el servidor");
-      det = (await get(s, `/orders/myorders/v2/${id}?warranty=false`))?.objects ?? null;
+      const j = await get(s, `/orders/myorders/v2/${id}?warranty=false`);
+      det = j?.objects ?? null;
+      // Dropi dice que la orden no existe o no es de esta cuenta: no se guarda
+      if (j && j.isSuccess === false) {
+        return { ok: false, id, detalle: `Dropi: ${j.message || "no encontró la orden"} (¿es el id de Dropi? si es el del pedido de LucidSales mándalo como pedido_id)` };
+      }
       if (!det) falla = "Dropi no devolvió la orden";
     } catch (e) {
       falla = e?.message ?? String(e);
@@ -256,6 +269,21 @@ export function crearNovedadesDropi({ ruta, obtenerSesion, llamarEnNavegador = n
     }
     log.log?.(`[novedades] aviso a ${n.telefono} (${k}): ${r?.ok ? "enviado" : r?.detalle}`);
     return r?.ok ? { ok: true, texto } : { ok: false, detalle: r?.detalle ?? "falló" };
+  }
+
+  /** Borra novedades de la lista (p. ej. avisos con un id equivocado). */
+  function eliminar(ids = []) {
+    const d = leer();
+    let borradas = 0;
+    for (const x of Array.isArray(ids) ? ids : [ids]) {
+      const k = String(x ?? "").replace(/\D/g, "");
+      if (k && d.novedades[k]) {
+        delete d.novedades[k];
+        borradas++;
+      }
+    }
+    if (borradas) guardar(d);
+    return { ok: true, borradas };
   }
 
   /** Marca cerrada (ya se soluciono / entrego). */
@@ -345,6 +373,7 @@ export function crearNovedadesDropi({ ruta, obtenerSesion, llamarEnNavegador = n
     sincronizar,
     recibir,
     avisar,
+    eliminar,
     cerrar,
     lista,
     arrancar(cadaMin = 120) {
