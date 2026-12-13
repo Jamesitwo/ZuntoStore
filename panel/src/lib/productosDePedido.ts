@@ -1,8 +1,12 @@
 // Productos distintos de un pedido de la lista de LucidSales.
-// Con las lineas (`Json`) se cuentan por product_id; si la lista solo trae el
-// texto `producto`, se separa por comas / ; / | / saltos (no por "+": hay
-// combos que lo llevan en el nombre) y se quitan
-// las cantidades ("2 x Taladro", "Taladro x2").
+//
+// La lista (get-pedidos-light-data) trae en `producto` solo el PRIMER
+// producto. Los productos de verdad van en `Observaciones`, que es un JSON
+// con el historial que escribe LucidSales:
+//   [{"desc":"Pedido creado por api"},
+//    {"desc":"1 x Pistola De Impacto De 199v Dewalt; 1 x Taladro Dewalt 36 Voltios"},
+//    {"desc":"2 x Árbol De Navidad Plegable - Color: Verde"}]   <- si se edita, otra entrada
+// Vale la ULTIMA entrada con productos ("N x Nombre[ - Variante: valor]; ...").
 
 const norm = (t: string) =>
   t
@@ -12,37 +16,37 @@ const norm = (t: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-function lineas(p: any): any[] {
-  let j = p?.Json;
-  if (typeof j === "string") {
+const ES_LINEAS = /^\s*\d+\s*x\s+\S/i;
+
+/** Texto de la ultima entrada de productos de las Observaciones. */
+export function lineasDeObservaciones(obs: unknown): string[] {
+  let lista: any = obs;
+  if (typeof lista === "string") {
     try {
-      j = JSON.parse(j);
+      lista = JSON.parse(lista);
     } catch {
-      j = null;
+      lista = [{ desc: lista }];
     }
   }
-  return Array.isArray(j) ? j : [];
+  if (!Array.isArray(lista)) return [];
+  for (let i = lista.length - 1; i >= 0; i--) {
+    const d = String(lista[i]?.desc ?? "");
+    if (ES_LINEAS.test(d)) return d.split(/\s*;\s*/).filter((x) => ES_LINEAS.test(x));
+  }
+  return [];
 }
 
-/** Nombres (o ids) de los productos distintos del pedido. */
+/** "2 x Árbol De Navidad - Color: Verde" -> "arbol de navidad" */
+function nombreDeLinea(l: string): string {
+  return norm(l.replace(/^\s*\d+\s*x\s+/i, "").replace(/\s+-\s+[^-]*:.*$/, ""));
+}
+
+/** Nombres de los productos distintos del pedido. */
 export function productosDistintos(p: any): string[] {
-  const ls = lineas(p);
-  if (ls.length) {
-    const ids = new Set(ls.map((l) => String(l?.product_id ?? l?.productId ?? l?.name ?? "")).filter(Boolean));
-    if (ids.size) return [...ids];
-  }
-  const texto = String(p?.producto ?? "").trim();
-  if (!texto) return [];
-  const partes = texto
-    .split(/\s*(?:,|;|\||\n)\s*/)
-    .map((x) =>
-      x
-        .replace(/^\s*\d+\s*(?:x|und\.?|unidades?)\s+/i, "")
-        .replace(/\s*(?:\(?\s*x\s*\d+\s*\)?|\(\s*\d+\s*\))\s*$/i, "")
-        .trim(),
-    )
-    .filter((x) => x.length > 1);
-  return [...new Set(partes.map(norm))];
+  const lineas = lineasDeObservaciones(p?.Observaciones);
+  if (lineas.length) return [...new Set(lineas.map(nombreDeLinea).filter(Boolean))];
+  const uno = norm(String(p?.producto ?? ""));
+  return uno ? [uno] : [];
 }
 
 export const variosProductos = (p: any) => productosDistintos(p).length > 1;
