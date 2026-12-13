@@ -9,6 +9,7 @@ import {
   ESTADOS_PEDIDO_FILTRO,
   cambiarEstadoPedido,
   pedidos,
+  productos as productosApi,
   usuarios,
   type Filtro,
 } from "../api/endpoints";
@@ -22,6 +23,7 @@ import { useEtiquetaTienda } from "../lib/tiendas";
 import { useInboxBot } from "../lib/botInbox";
 import { useEtiquetas } from "../lib/etiquetas";
 import { useTiendaDePedido } from "../lib/tiendaPedido";
+import { variosProductos } from "../lib/productosDePedido";
 import {
   ChipsDeEtiquetas,
   GestorEtiquetas,
@@ -168,6 +170,20 @@ export function PedidosPage() {
   // ventas de Zunto o de la segunda tienda (Día Uno), por los productos
   const tiendaPedido = useTiendaDePedido();
   const [filtroTiendaBot, setFiltroTiendaBot] = useState<"" | "zunto" | "nueva">("");
+  // pedidos con 2 o mas productos distintos (local: se traen hasta 1000 y se pagina aqui)
+  const [soloVarios, setSoloVarios] = useState(false);
+  // nombres de los productos del catalogo, para elegir en el filtro Producto
+  const [nombresProductos, setNombresProductos] = useState<string[]>([]);
+  useEffect(() => {
+    productosApi
+      .list(idEmpresa)
+      .then((r: any) => {
+        const arr = Array.isArray(r?.productos) ? r.productos : Array.isArray(r?.data) ? r.data : Array.isArray(r) ? r : [];
+        const n = [...new Set<string>(arr.map((x: any) => String(x?.Nombre ?? x?.nombre ?? x?.name ?? "").trim()).filter(Boolean))];
+        setNombresProductos(n.sort((a, b) => a.localeCompare(b, "es")));
+      })
+      .catch(() => {});
+  }, [idEmpresa]);
   const [gestorAbierto, setGestorAbierto] = useState(false);
   const [pickerPara, setPickerPara] = useState<{
     id: string | number;
@@ -304,6 +320,24 @@ export function PedidosPage() {
           if (!cancel) setInfoEnvio(r);
           return { pedidos: r?.pedidos ?? [], totalRecords: r?.total ?? 0, numPages: r?.numPages ?? 1 };
         })
+      : soloVarios
+      ? // varios productos: se traen hasta 1000 (con los demas filtros) y se
+        // filtra y pagina aqui
+        pedidos.list({ idEmpresa, page: 1, itemsPerPage: 1000, search, filters: filtersJson }).then((r: any) => {
+          let todos = (Array.isArray(r?.pedidos) ? r.pedidos : []).filter(variosProductos);
+          if (filtros.desde && filtros.hasta) {
+            const [ini, fin] = rangoColombia(filtros.desde, filtros.hasta);
+            todos = todos.filter((p: any) => {
+              const t = Date.parse(String(p?.Fecha ?? p?.CreatedAt ?? ""));
+              return Number.isNaN(t) || (t >= ini && t <= fin);
+            });
+          }
+          return {
+            pedidos: todos.slice((page - 1) * itemsPerPage, page * itemsPerPage),
+            totalRecords: todos.length,
+            numPages: Math.max(1, Math.ceil(todos.length / itemsPerPage)),
+          };
+        })
       : filtros.desde && filtros.hasta
       ? // con fechas: se traen TODOS los del rango (la API devuelve de mas al
         // final) y se pagina aqui, para que el total y las paginas cuadren
@@ -350,7 +384,7 @@ export function PedidosPage() {
     return () => {
       cancel = true;
     };
-  }, [idEmpresa, page, itemsPerPage, search, filtersJson, filtroEnvio, recargaEnvio, filtroEtiqueta]);
+  }, [idEmpresa, page, itemsPerPage, search, filtersJson, filtroEnvio, recargaEnvio, filtroEtiqueta, soloVarios]);
 
   // Asignaciones de esta tienda (backend propio; si no responde, la lista
   // funciona igual y solo no se muestra la columna Asignado).
@@ -406,6 +440,7 @@ export function PedidosPage() {
     setPage(1);
     setFiltros(FILTROS_VACIOS);
     setFiltroAsign("");
+    setSoloVarios(false);
     setFiltroEnvio("");
     setSearchInput("");
     setSearch("");
@@ -1005,10 +1040,31 @@ export function PedidosPage() {
             <div className="field">
               <label>Producto</label>
               <input
-                placeholder="Nombre o ID..."
+                list="productos-opciones"
+                placeholder="Elige o escribe…"
                 value={filtros.producto}
                 onChange={(e) => setFiltro("producto", e.target.value)}
               />
+              <datalist id="productos-opciones">
+                {nombresProductos.map((n) => (
+                  <option key={n} value={n} />
+                ))}
+              </datalist>
+            </div>
+
+            <div className="field">
+              <label>Productos</label>
+              <label className="check-linea">
+                <input
+                  type="checkbox"
+                  checked={soloVarios}
+                  onChange={(e) => {
+                    setSoloVarios(e.target.checked);
+                    setPage(1);
+                  }}
+                />{" "}
+                Solo con 2 o más productos distintos
+              </label>
             </div>
 
             <div className="field">
