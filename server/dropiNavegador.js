@@ -218,6 +218,17 @@ const EQUIVALENTES_UBICACION = [
   ["bahia solano mutis", "bahia solano", "ciudad mutis", "mutis", "bahia solano ciudad mutis"],
   // Armenia (Antioquia), conocida como "Armenia Mantequilla": en Dropi es "ARMENIA"
   ["armenia", "armenia mantequilla", "armenia antioquia"],
+  // San José del Nus (San Roque, Antioquia): en Dropi es
+  // "San Jose Del Nus (san Jose De Nuestra Señora)"
+  [
+    "san jose del nus san jose de nuestra senora",
+    "san jose del nus",
+    "san jose de nuestra senora",
+    "jose de nuestra senora",
+    "san jose del nus jose de nuestra senora",
+    "el nus",
+    "nus",
+  ],
 ];
 
 /** Apellido para el formulario de Dropi: si no hay, el nombre otra vez. */
