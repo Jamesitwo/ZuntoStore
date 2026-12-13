@@ -27,6 +27,11 @@ const DEFECTO = {
   pedidoFieldId: "",
   pedidoValor: "id", // "id" (interno de LucidSales) o "numero" (#6106)
   pedidoActivo: false,
+  // novedades de Dropi: se escribe la novedad (en palabras simples) en este
+  // campo del contacto y se dispara este flujo (el de la plantilla de Meta)
+  novedadFieldId: "",
+  novedadFlowId: "",
+  novedadAuto: false,
 };
 
 function normalizarTelefono(valor) {
@@ -147,6 +152,20 @@ export function crearLucidBotContactos({ ruta, fetcher = fetch, timeoutMs = 1200
       siguiente.pedidoValor = patch.pedidoValor;
     }
     if (typeof patch.pedidoActivo === "boolean") siguiente.pedidoActivo = patch.pedidoActivo;
+    if (patch.novedadFieldId !== undefined) {
+      const id = String(patch.novedadFieldId ?? "").trim();
+      if (id && !/^[\w-]{1,80}$/.test(id)) throw new ErrorApi(400, "El ID del campo de la novedad solo puede tener letras, números, - y _");
+      siguiente.novedadFieldId = id;
+    }
+    if (patch.novedadFlowId !== undefined) {
+      const id = String(patch.novedadFlowId ?? "").trim();
+      if (id && !/^\d+$/.test(id)) throw new ErrorApi(400, "El ID del flujo de novedades debe ser numérico");
+      siguiente.novedadFlowId = id;
+    }
+    if (typeof patch.novedadAuto === "boolean") siguiente.novedadAuto = patch.novedadAuto;
+    if (siguiente.novedadAuto && !(siguiente.novedadFieldId && siguiente.novedadFlowId && siguiente.token)) {
+      throw new ErrorApi(400, "Para avisar solo las novedades pon el ID del flujo, el del campo y el X-ACCESS-TOKEN de Lucid Bot");
+    }
     if (siguiente.pedidoActivo && !siguiente.pedidoFieldId) throw new ErrorApi(400, "Indica el ID del campo personalizado donde va el id del pedido");
     if (siguiente.pedidoActivo && !siguiente.token) throw new ErrorApi(400, "Guarda el X-ACCESS-TOKEN de Lucid Bot antes de activar el envío del id del pedido");
     if (siguiente.activo && !siguiente.token) throw new ErrorApi(400, "Guarda el X-ACCESS-TOKEN antes de activar las notificaciones");
@@ -463,7 +482,50 @@ export function crearLucidBotContactos({ ruta, fetcher = fetch, timeoutMs = 1200
     }
   }
 
+  /**
+   * Avisa al cliente de una novedad: escribe el texto en el campo
+   * (POST /contacts/{id}/custom_fields/{campo}) y ejecuta el flujo de la
+   * plantilla (POST /contacts/{id}/send/{flujo}). El contacto es el telefono.
+   */
+  async function enviarNovedad({ telefono, texto } = {}) {
+    const c = leer();
+    if (!c.token) return { ok: false, detalle: "Falta X-ACCESS-TOKEN de Lucid Bot" };
+    if (!c.novedadFieldId || !c.novedadFlowId) return { ok: false, detalle: "Falta el ID del flujo o del campo de novedades (Novedades → Aviso al cliente)" };
+    const contactId = normalizarTelefono(telefono).replace(/\D/g, "");
+    if (!contactId) return { ok: false, detalle: "La orden no tiene teléfono" };
+    const t = textoSeguro(texto, 900);
+    if (!t) return { ok: false, detalle: "texto vacío" };
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), timeoutMs);
+    try {
+      const r = await fetcher(
+        `https://panel.lucidbot.co/api/contacts/${encodeURIComponent(contactId)}/custom_fields/${encodeURIComponent(c.novedadFieldId)}`,
+        {
+          method: "POST",
+          signal: ctl.signal,
+          headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded", "X-ACCESS-TOKEN": c.token },
+          body: new URLSearchParams({ value: t }).toString(),
+        },
+      );
+      const body = await r.json().catch(() => null);
+      if (!r.ok || body?.success === false || body?.isSuccess === false) {
+        const razon = textoSeguro(body?.message ?? body?.msg ?? body?.detail, 200);
+        return { ok: false, contactId, detalle: `Lucid Bot no guardó la novedad en el campo (HTTP ${r.status}${razon ? `: ${razon}` : ""})` };
+      }
+    } catch (e) {
+      return { ok: false, contactId, detalle: `no se pudo guardar la novedad: ${e?.name === "AbortError" ? "timeout" : e?.message ?? e}` };
+    } finally {
+      clearTimeout(timer);
+    }
+    const f = await ejecutarFlujo(c, contactId, c.novedadFlowId);
+    return f.ok ? { ok: true, contactId } : { ok: false, contactId, detalle: f.detalle };
+  }
+  const novedadAuto = () => {
+    const c = leer();
+    return Boolean(c.novedadAuto && c.novedadFieldId && c.novedadFlowId && c.token);
+  };
+
   // token de la cuenta (solo para otros modulos del servidor; no sale por la API)
   const tokenCuenta = () => leer().token;
-  return { estado, configurar, notificar, obtenerConversacion, enviarTexto, pedidoActivo, guardarIdPedido, tokenCuenta };
+  return { estado, configurar, notificar, obtenerConversacion, enviarTexto, pedidoActivo, guardarIdPedido, tokenCuenta, enviarNovedad, novedadAuto };
 }
