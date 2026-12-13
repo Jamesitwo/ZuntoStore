@@ -7,6 +7,7 @@ import { backend } from "../api/backend";
 import { errMsg } from "../api/client";
 import { ErrorBanner, PageHeader, Spinner } from "../components/ui";
 import { useToast } from "../components/Toast";
+import { ConfigSolucion, PuntosDropLista, SolucionNovedad, type NovedadSol, type PuntoDrop } from "../components/NovedadSolucion";
 
 interface Opcion {
   id: number;
@@ -14,7 +15,7 @@ interface Opcion {
   id_componente: number;
   nombre_componente: string;
 }
-interface Novedad {
+interface Novedad extends NovedadSol {
   id: string;
   guia: string;
   transportadora: string;
@@ -41,6 +42,7 @@ interface Respuesta {
   ultima: string | null;
   corriendo: boolean;
   filas: Novedad[];
+  rango?: { min: string; max: string };
 }
 
 const TIPOS: Record<string, string> = {
@@ -151,6 +153,13 @@ export function NovedadesPage() {
       .catch((e) => setError(errMsg(e)));
   }, []);
   useEffect(cargar, [cargar]);
+  const [puntos, setPuntos] = useState<PuntoDrop[]>([]);
+  const cargarPuntos = useCallback(() => {
+    backend<{ ok: boolean; puntos: PuntoDrop[] }>("/api/novedades/puntos")
+      .then((x) => setPuntos(x.puntos ?? []))
+      .catch(() => {});
+  }, []);
+  useEffect(cargarPuntos, [cargarPuntos]);
 
   const [avisando, setAvisando] = useState<string | null>(null);
   const [marcadas, setMarcadas] = useState<Set<string>>(new Set());
@@ -207,7 +216,11 @@ export function NovedadesPage() {
     for (const n of abiertas) c[n.tipo] = (c[n.tipo] ?? 0) + 1;
     return c;
   }, [abiertas]);
-  const filas = (r?.filas ?? []).filter((n) => (verCerradas || n.estado !== "cerrada") && (!tipo || n.tipo === tipo));
+  const paraTi = (n: Novedad) => n.estado === "revisar" || n.estado === "propuesta";
+  const filas = (r?.filas ?? []).filter(
+    (n) => (verCerradas || n.estado !== "cerrada") && (!tipo || (tipo === "para-ti" ? paraTi(n) : n.tipo === tipo)),
+  );
+  const nParaTi = abiertas.filter(paraTi).length;
   const urgentes = abiertas.filter((n) => !n.solucionadaEnDropi && n.quedan !== null && n.quedan <= 18).length;
 
   return (
@@ -223,10 +236,17 @@ export function NovedadesPage() {
       />
       <ErrorBanner error={error} />
       <AvisoCliente />
+      <ConfigSolucion alCambiar={cargar} />
+      <PuntosDropLista puntos={puntos} alCambiar={cargarPuntos} />
       {!r && !error ? <Spinner /> : null}
       {r ? (
         <>
           <div className="card row wrap" style={{ gap: 8 }}>
+            {nParaTi ? (
+              <button className={`btn ${tipo === "para-ti" ? "" : "danger"}`} onClick={() => setTipo("para-ti")}>
+                Para ti ({nParaTi})
+              </button>
+            ) : null}
             <button className={`btn ${tipo === "" ? "" : "secondary"}`} onClick={() => setTipo("")}>
               Todas ({abiertas.length})
             </button>
@@ -268,7 +288,7 @@ export function NovedadesPage() {
                     <th>Orden / guía</th>
                     <th>Cliente</th>
                     <th>Novedad</th>
-                    <th>Solución sugerida</th>
+                    <th>Solución</th>
                     <th>Cliente avisado</th>
                   </tr>
                 </thead>
@@ -307,8 +327,7 @@ export function NovedadesPage() {
                         {n.aclaracion ? <div className="muted small">{n.aclaracion}</div> : null}
                       </td>
                       <td>
-                        <div>{n.sugerida.principal?.descripcion ?? <span className="muted">Revisar a mano</span>}</div>
-                        {n.sugerida.puntoDrop ? <div className="muted small">También permite punto Drop</div> : null}
+                        <SolucionNovedad n={n} rango={r.rango ?? null} puntos={puntos} alCambiar={cargar} />
                         <details className="small">
                           <summary className="muted">Opciones de Dropi ({n.opciones.length})</summary>
                           <ul>

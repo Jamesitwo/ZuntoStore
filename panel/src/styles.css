@@ -5864,3 +5864,6 @@ tr.fila-tienda-nueva > td:first-child { box-shadow: inset 3px 0 0 #cbb596; }
 .ordenes-dropi-historial details { margin-bottom: 10px; }
 .ordenes-dropi-historial summary { cursor: pointer; font-size: 0.9rem; padding: 4px 0; }
 .ordenes-dropi-historial table { margin-top: 6px; }
+.novedad-solucion { display: flex; flex-direction: column; gap: 6px; min-width: 260px; }
+.novedad-solucion .banner { margin: 0; padding: 4px 8px; }
+.novedad-form { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--border, #e5e7eb); border-radius: 8px; }

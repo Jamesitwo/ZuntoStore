@@ -15,6 +15,23 @@
 import fs from "node:fs";
 import path from "node:path";
 import { API_DROPI, tel10 } from "./dropiOrdenes.js";
+import {
+  HORAS_DEFECTO,
+  PROMPT_NOVEDAD,
+  cuerpoSolucion,
+  decidir,
+  diaColombia,
+  faltaParaSolucion,
+  horaDeEscribir,
+  msDeFechaDropi,
+  opcionPara,
+  porDefecto,
+  puntosDelMunicipio,
+  rangoFechas,
+  respuestaDelCliente,
+  textoPunto,
+  leerPuntos,
+} from "./novedadesAuto.js";
 
 /** Horas que da la transportadora antes de devolver (24–48 h). */
 export const HORAS_PLAZO = 48;
@@ -107,7 +124,7 @@ export function ultimaNovedad(orden = {}) {
   };
 }
 
-export function crearNovedadesDropi({ ruta, obtenerSesion, llamarEnNavegador = null, enviarAviso = null, avisoAutomatico = () => false, dropiDePedido = null, fetchImpl = (...a) => fetch(...a), base = API_DROPI, log = console, buscarPedido = null } = {}) {
+export function crearNovedadesDropi({ ruta, obtenerSesion, llamarEnNavegador = null, enviarAviso = null, avisoAutomatico = () => false, dropiDePedido = null, leerChat = null, preguntarIA = null, validarDireccion = null, ahora = () => Date.now(), fetchImpl = (...a) => fetch(...a), base = API_DROPI, log = console, buscarPedido = null } = {}) {
   const leer = () => {
     try {
       return { novedades: {}, ultima: null, ...JSON.parse(fs.readFileSync(ruta, "utf8")) };
@@ -120,6 +137,32 @@ export function crearNovedadesDropi({ ruta, obtenerSesion, llamarEnNavegador = n
     fs.writeFileSync(`${ruta}.tmp`, JSON.stringify(d, null, 1));
     fs.renameSync(`${ruta}.tmp`, ruta);
   };
+
+  /** POST a Dropi (directo; si lo rechaza, desde la pagina del navegador). -> { status, j } */
+  async function post(ruta2, body) {
+    const s = await obtenerSesion();
+    if (!s?.ok || !s.token) throw new Error(s?.detalle || "No hay sesión de Dropi en el servidor");
+    const r = await fetchImpl(`${base}${ruta2}`, {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/json", "x-authorization": `Bearer ${s.token}`, origin: "https://app.dropi.co", referer: "https://app.dropi.co/" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(30000),
+    });
+    if ((r.status === 401 || r.status === 403) && llamarEnNavegador) {
+      const n = await llamarEnNavegador(ruta2, { method: "POST", body });
+      if (n && n.ok !== false) {
+        let j = null;
+        try {
+          j = JSON.parse(n.texto);
+        } catch {
+          /* no es JSON */
+        }
+        return { status: n.status, j };
+      }
+    }
+    const j = await r.json().catch(() => null);
+    return { status: r.status, j };
+  }
 
   async function get(sesion, ruta2) {
     const r = await fetchImpl(`${base}${ruta2}`, {
@@ -246,7 +289,10 @@ export function crearNovedadesDropi({ ruta, obtenerSesion, llamarEnNavegador = n
     d.novedades[id] = fila;
     guardar(d);
     // aviso al cliente por Lucid Bot (si esta encendido el aviso automatico)
-    if (nueva && enviarAviso && avisoAutomatico()) await avisar(id).catch(() => {});
+    if (nueva && enviarAviso && avisoAutomatico()) {
+      if (horaDeEscribir(ahora())) await avisar(id).catch(() => {});
+      else marcar(id, { avisoPendiente: true });
+    }
     log.log?.(`[novedades] aviso ${id}: ${fila.novedad}${falla ? ` (sin detalle: ${falla})` : ""}`);
     return { ok: true, id, ...(pedido ? { pedido } : {}), nueva, tipo: fila.tipo, completa: Boolean(det), ...(falla ? { detalle: falla } : {}) };
   }
@@ -261,7 +307,7 @@ export function crearNovedadesDropi({ ruta, obtenerSesion, llamarEnNavegador = n
     const r = await enviarAviso({ telefono: n.telefono, texto }).catch((e) => ({ ok: false, detalle: e?.message ?? String(e) }));
     const d = leer();
     if (d.novedades[k]) {
-      const aviso = { ts: new Date().toISOString(), ok: Boolean(r?.ok), texto, ...(r?.ok ? {} : { detalle: String(r?.detalle ?? "falló") }) };
+      const aviso = { ts: new Date(ahora()).toISOString(), ok: Boolean(r?.ok), texto, ...(r?.ok ? {} : { detalle: String(r?.detalle ?? "falló") }) };
       d.novedades[k].aviso = aviso;
       d.novedades[k].avisos = [...(d.novedades[k].avisos ?? []), aviso].slice(-10);
       if (r?.ok && d.novedades[k].estado === "nueva") d.novedades[k].estado = "avisada";
@@ -269,6 +315,224 @@ export function crearNovedadesDropi({ ruta, obtenerSesion, llamarEnNavegador = n
     }
     log.log?.(`[novedades] aviso a ${n.telefono} (${k}): ${r?.ok ? "enviado" : r?.detalle}`);
     return r?.ok ? { ok: true, texto } : { ok: false, detalle: r?.detalle ?? "falló" };
+  }
+
+  function marcar(id, cambios) {
+    const d = leer();
+    if (!d.novedades[id]) return null;
+    Object.assign(d.novedades[id], cambios);
+    guardar(d);
+    return d.novedades[id];
+  }
+  const historia = (id, texto) => {
+    const d = leer();
+    const n = d.novedades[id];
+    if (!n) return;
+    n.historia = [...(n.historia ?? []), { ts: new Date(ahora()).toISOString(), texto: String(texto).slice(0, 300) }].slice(-30);
+    guardar(d);
+  };
+
+  // ---- configuracion y puntos Drop ----
+  const CONFIG_DEFECTO = { resolverSolo: false, recordatorios: true };
+  function config(patch = null) {
+    const d = leer();
+    d.config = { ...CONFIG_DEFECTO, ...(d.config ?? {}) };
+    if (patch && typeof patch === "object") {
+      if (typeof patch.resolverSolo === "boolean") d.config.resolverSolo = patch.resolverSolo;
+      if (typeof patch.recordatorios === "boolean") d.config.recordatorios = patch.recordatorios;
+      guardar(d);
+    }
+    return { ok: true, config: d.config };
+  }
+  function puntos({ agregar = null, reemplazar = false, quitar = null } = {}) {
+    const d = leer();
+    let lista = Array.isArray(d.puntos) ? d.puntos : [];
+    if (typeof agregar === "string") {
+      const nuevos = leerPuntos(agregar);
+      if (!nuevos.length && agregar.trim()) return { ok: false, detalle: "No se reconoció ninguna fila: usa Departamento | Municipio | Nombre | Dirección" };
+      const clave = (p) => `${p.municipio}|${p.direccion}`.toLowerCase();
+      lista = reemplazar ? nuevos : [...lista.filter((p) => !nuevos.some((n) => clave(n) === clave(p))), ...nuevos];
+      d.puntos = lista;
+      guardar(d);
+    }
+    if (Number.isInteger(quitar) && lista[quitar]) {
+      lista.splice(quitar, 1);
+      d.puntos = lista;
+      guardar(d);
+    }
+    return { ok: true, puntos: lista };
+  }
+
+  /**
+   * Manda la solucion a Dropi. tipo: fecha | direccion | corregir | punto | devolucion
+   * -> { ok, detalle }
+   */
+  async function resolver(id, { tipo, fecha = "", direccion = "", detalle = "", quien = "", auto = false } = {}) {
+    const k = String(id ?? "").replace(/\D/g, "");
+    const n = leer().novedades[k];
+    if (!n) return { ok: false, detalle: "No está en novedades" };
+    if (n.estado === "solucionada" || n.estado === "cerrada") return { ok: false, detalle: "Ya está solucionada" };
+    const op = opcionPara(tipo, n.opciones);
+    let dir = direccion;
+    if (tipo === "punto" && !String(dir).trim()) {
+      const ps = puntosDelMunicipio(puntos().puntos, n.ciudad, n.departamento);
+      if (ps.length !== 1) return { ok: false, detalle: ps.length ? `hay ${ps.length} puntos Drop en ${n.ciudad}: elige uno` : `no hay puntos Drop guardados para ${n.ciudad}` };
+      dir = textoPunto(ps[0]);
+    }
+    const falta = faltaParaSolucion(op, { fecha, direccion: dir }, ahora());
+    if (falta) return { ok: false, detalle: falta };
+    const det = detalle || (auto ? "Solucionado por Zunto con lo que respondió el cliente por WhatsApp" : "");
+    let r;
+    try {
+      r = await post("/orders/saveincidencesolution", cuerpoSolucion(k, op, { fecha, direccion: dir, detalle: det }));
+    } catch (e) {
+      return { ok: false, detalle: e?.message ?? String(e) };
+    }
+    if (r.status === 401 || r.status === 403) return { ok: false, detalle: `Dropi rechazó la sesión del servidor (HTTP ${r.status})` };
+    if (!r.j?.isSuccess) return { ok: false, detalle: `Dropi no la guardó: ${r.j?.message ?? `HTTP ${r.status}`}` };
+    const solucion = { ts: new Date(ahora()).toISOString(), tipo, opcion: op.descripcion, fecha: op.id_componente === 5 ? fecha : "", direccion: [4, 6].includes(op.id_componente) ? dir : "", detalle: det, quien: auto ? "Zunto (automático)" : quien };
+    marcar(k, { estado: "solucionada", solucion, solucionadaEnDropi: true, propuesta: null });
+    historia(k, `Solucionada en Dropi: ${op.descripcion}${solucion.fecha ? ` (${solucion.fecha})` : ""}${solucion.direccion ? ` → ${solucion.direccion}` : ""}`);
+    log.log?.(`[novedades] ${k} solucionada: ${op.descripcion}`);
+    return { ok: true, detalle: `Solucionada: ${op.descripcion}` };
+  }
+
+  /** Aplica la propuesta guardada (cuando no esta en "resolver solo"). */
+  async function aplicarPropuesta(id, quien = "") {
+    const k = String(id ?? "").replace(/\D/g, "");
+    const n = leer().novedades[k];
+    if (!n?.propuesta) return { ok: false, detalle: "No hay propuesta para esta novedad" };
+    return resolver(k, { ...n.propuesta, quien });
+  }
+
+  /** Lleva a cabo una decision (resolver solo) o la deja como propuesta. */
+  async function ejecutarDecision(k, dec, { auto }) {
+    const n = leer().novedades[k];
+    if (!n) return;
+    if (dec.accion === "esperar") {
+      if (n.estado === "respondio") marcar(k, { estado: "avisada" });
+      return;
+    }
+    if (dec.accion === "revisar") {
+      marcar(k, { estado: "revisar", revisar: dec.motivo });
+      historia(k, `Para revisar: ${dec.motivo}`);
+      return;
+    }
+    let p = { tipo: dec.tipo, fecha: dec.fecha ?? "", direccion: dec.direccion ?? "", detalle: dec.detalle ?? "" };
+    if (dec.accion === "validar-direccion") {
+      if (validarDireccion) {
+        const v = await validarDireccion({ direccion: p.direccion, referencias: p.detalle, ciudad: n.ciudad, departamento: n.departamento }).catch(() => null);
+        if (v?.veredicto !== "valida") {
+          marcar(k, { estado: "revisar", revisar: `dirección nueva sin validar («${p.direccion}»): ${v?.resumen ?? "no se pudo validar"}`, propuesta: p });
+          historia(k, `Dirección nueva por revisar: ${p.direccion}`);
+          return;
+        }
+        if (v.sugerida) p.direccion = v.sugerida;
+      }
+      p.detalle = [p.detalle, "dirección confirmada por el cliente por WhatsApp"].filter(Boolean).join(" - ");
+    }
+    if (dec.accion === "punto") {
+      const ps = puntosDelMunicipio(puntos().puntos, n.ciudad, n.departamento);
+      if (ps.length !== 1) {
+        marcar(k, { estado: "revisar", revisar: ps.length ? `quiere punto Drop y hay ${ps.length} en ${n.ciudad}: elige uno` : `quiere punto Drop y no hay puntos guardados para ${n.ciudad}` });
+        historia(k, "Pide punto Drop: falta elegir el punto");
+        return;
+      }
+      p.direccion = textoPunto(ps[0]);
+    }
+    if (!auto) {
+      marcar(k, { estado: "propuesta", propuesta: p, revisar: null });
+      historia(k, `Propuesta: ${p.tipo}${p.fecha ? ` ${p.fecha}` : ""}${p.direccion ? ` → ${p.direccion}` : ""} (${dec.motivo})`);
+      return;
+    }
+    const r = await resolver(k, { ...p, auto: true });
+    if (!r.ok) {
+      marcar(k, { estado: "revisar", revisar: `no se pudo resolver solo: ${r.detalle}`, propuesta: p });
+      historia(k, `No se pudo resolver solo: ${r.detalle}`);
+    }
+  }
+
+  /** Lee el chat del cliente y, si respondio, decide. */
+  async function revisarRespuesta(k) {
+    const n = leer().novedades[k];
+    if (!n || !leerChat || !preguntarIA) return;
+    const chat = await leerChat({ telefono: n.telefono }).catch(() => null);
+    marcar(k, { chatLeido: new Date(ahora()).toISOString() });
+    if (!chat?.ok) return;
+    const resp = respuestaDelCliente(chat.mensajes);
+    if (!resp.mensajes.length) return;
+    const textoResp = resp.mensajes.map((m) => m.texto).join("\n").slice(0, 2000);
+    if (textoResp === n.respuesta?.texto) return; // ya se leyo esa respuesta
+    const { min, max } = rangoFechas(ahora());
+    const ia = await preguntarIA({
+      sistema: PROMPT_NOVEDAD,
+      usuario:
+        `Hoy es ${diaColombia(ahora())} (Colombia). Novedad de la transportadora: ${n.novedad}.\n` +
+        `Dirección actual del pedido: ${n.direccion || "(desconocida)"}, ${n.ciudad}.\n` +
+        `Dropi solo deja reprogramar entre ${min} y ${max}.\n\nLo que respondió el cliente:\n${textoResp}\n\nDevuelve el JSON.`,
+    });
+    if (!ia?.ok) {
+      historia(k, `La IA no pudo leer la respuesta: ${ia?.detalle ?? "?"}`);
+      return;
+    }
+    marcar(k, { respuesta: { ts: new Date(ahora()).toISOString(), texto: textoResp, interpretacion: ia.json }, estado: "respondio" });
+    historia(k, `El cliente respondió: ${String(ia.json?.resumen ?? textoResp).slice(0, 200)}`);
+    await ejecutarDecision(k, decidir(ia.json, leer().novedades[k], ahora()), { auto: config().config.resolverSolo });
+  }
+
+  let trabajando = false;
+  /** Vuelta periodica: avisos pendientes, respuestas, recordatorios y vencimientos. */
+  async function trabajar() {
+    if (trabajando) return { ok: false, detalle: "ya está trabajando" };
+    trabajando = true;
+    try {
+      const cfg = config().config;
+      const t = ahora();
+      const enHora = horaDeEscribir(t);
+      for (const n of Object.values(leer().novedades)) {
+        if (["cerrada", "solucionada"].includes(n.estado)) continue;
+        const k = n.id;
+        try {
+          // 1. aviso que llego de noche
+          if (n.avisoPendiente && enHora && avisoAutomatico()) {
+            marcar(k, { avisoPendiente: false });
+            await avisar(k);
+            continue;
+          }
+          const avisosOk = (n.avisos ?? []).filter((a) => a.ok);
+          if (!avisosOk.length) continue;
+          // 2. respuesta del cliente (cada 20 min como mucho)
+          if (["avisada", "respondio"].includes(n.estado) && (!n.chatLeido || t - Date.parse(n.chatLeido) >= 20 * 60000)) {
+            await revisarRespuesta(k);
+          }
+          const f = leer().novedades[k];
+          if (!f || f.estado !== "avisada") continue;
+          // 3. sin respuesta cerca del vencimiento: lo de por defecto
+          const desde = msDeFechaDropi(f.desde) ?? Date.parse(f.visto);
+          const quedan = desde ? HORAS_PLAZO - (t - desde) / 3600000 : null;
+          if (quedan !== null && quedan <= HORAS_DEFECTO) {
+            const dec = porDefecto(f, t);
+            historia(k, `Sin respuesta a ${Math.max(0, Math.round(quedan))} h del vencimiento: ${dec.motivo}`);
+            await ejecutarDecision(k, dec, { auto: cfg.resolverSolo });
+            continue;
+          }
+          // 4. recordatorios: a las 4 h y a las 12 h del primer aviso
+          if (cfg.recordatorios && enHora && avisoAutomatico()) {
+            const primero = Date.parse(avisosOk[0].ts);
+            const toca = avisosOk.length === 1 ? 4 : avisosOk.length === 2 ? 12 : null;
+            if (toca && t - primero >= toca * 3600000) {
+              historia(k, `Recordatorio ${avisosOk.length} (sin respuesta)`);
+              await avisar(k);
+            }
+          }
+        } catch (e) {
+          log.warn?.("[novedades]", k, e?.message ?? e);
+        }
+      }
+      return { ok: true };
+    } finally {
+      trabajando = false;
+    }
   }
 
   /** Borra novedades de la lista (p. ej. avisos con un id equivocado). */
@@ -358,14 +622,14 @@ export function crearNovedadesDropi({ ruta, obtenerSesion, llamarEnNavegador = n
   /** Para el panel: abiertas primero, las mas urgentes arriba. */
   function lista() {
     const d = leer();
-    const ahora = Date.now();
+    const ahoraMs = ahora();
     const filas = Object.values(d.novedades).map((n) => {
-      const desde = Date.parse(String(n.desde ?? "").replace(" ", "T")) || null;
-      const horas = desde ? (ahora - desde) / 3600000 : null;
+      const desde = msDeFechaDropi(n.desde) ?? (Date.parse(n.visto) || null);
+      const horas = desde ? (ahoraMs - desde) / 3600000 : null;
       return { ...n, horas: horas === null ? null : Math.round(horas * 10) / 10, quedan: horas === null ? null : Math.round((HORAS_PLAZO - horas) * 10) / 10 };
     });
     filas.sort((a, b) => (a.estado === "cerrada") - (b.estado === "cerrada") || (a.quedan ?? 999) - (b.quedan ?? 999));
-    return { ok: true, ultima: d.ultima, corriendo, filas };
+    return { ok: true, ultima: d.ultima, corriendo, filas, config: { ...CONFIG_DEFECTO, ...(d.config ?? {}) }, puntos: (d.puntos ?? []).length, rango: rangoFechas(ahora()) };
   }
 
   let timer = null;
@@ -376,9 +640,16 @@ export function crearNovedadesDropi({ ruta, obtenerSesion, llamarEnNavegador = n
     eliminar,
     cerrar,
     lista,
-    arrancar(cadaMin = 120) {
+    resolver,
+    aplicarPropuesta,
+    revisarRespuesta,
+    trabajar,
+    config,
+    puntos,
+    /** Vuelta cada 10 min: avisos, respuestas, recordatorios y vencimientos. */
+    arrancar(cadaMin = 10) {
       if (timer) return;
-      timer = setInterval(() => sincronizar().catch((e) => log.warn?.("[novedades]", e?.message ?? e)), cadaMin * 60000);
+      timer = setInterval(() => trabajar().catch((e) => log.warn?.("[novedades]", e?.message ?? e)), cadaMin * 60000);
       timer.unref?.();
     },
     detener() {

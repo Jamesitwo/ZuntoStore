@@ -9,7 +9,7 @@ import { crearConversaciones } from "./conversacion.js";
 import { crearClienteDropi } from "./dropi.js";
 import { crearDropiNavegador } from "./dropiNavegador.js";
 import { crearSubidaAutomatica } from "./subidaAutomatica.js";
-import { crearExtractorLLM } from "./llm.js";
+import { crearExtractorLLM, crearLLMJson } from "./llm.js";
 import { crearAsignacion } from "./asignacion.js";
 import { crearCredenciales } from "./credenciales.js";
 import { crearConfigLLM } from "./llmConfig.js";
@@ -194,6 +194,10 @@ export function crearServiciosCuenta({ cuenta, config, inter, turnoDropi = null 
     enviarAviso: (a) => lucidBotContactos.enviarNovedad(a),
     // el aviso puede traer el id del pedido de LucidSales en vez de la orden de Dropi
     dropiDePedido: (id) => subidaAuto.ordenDropiDePedido(id),
+    // lo que responde el cliente: su chat de Lucid Bot, leido por la IA
+    leerChat: ({ telefono }) => lucidBotContactos.obtenerConversacion({ pedido: { telefono }, origen: "novedades" }),
+    preguntarIA: crearLLMJson(config),
+    validarDireccion: (d) => validadorDireccion.validar(d),
     avisoAutomatico: () => lucidBotContactos.novedadAuto(),
   });
   // clave de la API de ESTA cuenta (la variable API_KEY solo vale para la 1)
@@ -245,6 +249,8 @@ export function crearServiciosCuenta({ cuenta, config, inter, turnoDropi = null 
       catalogo.arrancar();
       // los ids del sheet, para que la foto nocturna guarde su precio
       void alertasPrecio.iniciar();
+      // novedades: avisos pendientes, respuestas, recordatorios y vencimientos
+      novedades.arrancar(10);
       botsTienda.arrancar();
     },
     detener() {

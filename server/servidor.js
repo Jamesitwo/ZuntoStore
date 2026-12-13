@@ -2055,6 +2055,40 @@ export function crearManejador({
         json(res, 200, await novedades.avisar(cuerpo.id));
         return;
       }
+      // POST /api/novedades/resolver  { id, tipo: fecha|direccion|corregir|punto|devolucion, fecha?, direccion?, detalle? }
+      if (req.method === "POST" && ruta === "/api/novedades/resolver") {
+        const c = (await leerCuerpo(req)) ?? {};
+        json(res, 200, await novedades.resolver(c.id, { tipo: c.tipo, fecha: c.fecha ?? "", direccion: c.direccion ?? "", detalle: c.detalle ?? "", quien: usuarioDe(req) ?? "" }));
+        return;
+      }
+      // POST /api/novedades/aplicar  { id }  (la propuesta que armo Zunto)
+      if (req.method === "POST" && ruta === "/api/novedades/aplicar") {
+        const c = (await leerCuerpo(req)) ?? {};
+        json(res, 200, await novedades.aplicarPropuesta(c.id, usuarioDe(req) ?? ""));
+        return;
+      }
+      // POST /api/novedades/leer-respuesta  { id }  lee ya el chat del cliente
+      if (req.method === "POST" && ruta === "/api/novedades/leer-respuesta") {
+        const c = (await leerCuerpo(req)) ?? {};
+        await novedades.revisarRespuesta(String(c.id ?? "").replace(/\D/g, ""));
+        json(res, 200, { ok: true });
+        return;
+      }
+      // GET/POST /api/novedades/config  { resolverSolo?, recordatorios? }
+      if (ruta === "/api/novedades/config") {
+        json(res, 200, novedades.config(req.method === "POST" ? ((await leerCuerpo(req)) ?? {}) : null));
+        return;
+      }
+      // GET/POST /api/novedades/puntos  { agregar: "Depto | Municipio | Nombre | Dirección\n...", reemplazar?, quitar? }
+      if (ruta === "/api/novedades/puntos") {
+        if (req.method === "GET") {
+          json(res, 200, novedades.puntos());
+          return;
+        }
+        const c = (await leerCuerpo(req)) ?? {};
+        json(res, 200, novedades.puntos({ agregar: typeof c.agregar === "string" ? c.agregar : null, reemplazar: c.reemplazar === true, quitar: Number.isInteger(c.quitar) ? c.quitar : null }));
+        return;
+      }
       if (req.method === "POST" && ruta === "/api/novedades/eliminar") {
         const cuerpo = (await leerCuerpo(req)) ?? {};
         json(res, 200, novedades.eliminar(cuerpo.ids ?? cuerpo.id));

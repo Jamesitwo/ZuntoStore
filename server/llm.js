@@ -248,6 +248,56 @@ export function crearExtractorLLM(config = {}) {
 }
 
 /**
+ * Pregunta corta a la IA configurada que devuelve JSON (la usan las
+ * novedades para leer la respuesta del cliente). -> { ok, json } | { ok:false, detalle }
+ */
+export function crearLLMJson(config = {}) {
+  return async function preguntar({ sistema, usuario, timeoutMs = 60000 } = {}) {
+    const base = String(config.LLM_BASE || DEFECTO_BASE).replace(/\/+$/, "");
+    const modelo = String(config.LLM_MODELO || "gpt-6-luna");
+    const apiKey = String(config.LLM_API_KEY ?? "");
+    if (!apiKey) return { ok: false, detalle: "no hay API key de la IA configurada" };
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), timeoutMs);
+    try {
+      const r = await fetch(`${base}/chat/completions`, {
+        method: "POST",
+        signal: ctl.signal,
+        headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
+        body: JSON.stringify({
+          model: modelo,
+          response_format: { type: "json_object" },
+          ...(esModeloRazonamiento(modelo, base) ? { reasoning_effort: "low" } : {}),
+          messages: [
+            { role: "system", content: String(sistema ?? "") },
+            { role: "user", content: String(usuario ?? "") },
+          ],
+        }),
+      });
+      if (!r.ok) return { ok: false, detalle: `la IA respondió HTTP ${r.status}` };
+      const data = await r.json();
+      const contenido = String(data?.choices?.[0]?.message?.content ?? "");
+      let json = null;
+      try {
+        json = JSON.parse(contenido);
+      } catch {
+        const m = contenido.match(/\{[\s\S]*\}/);
+        try {
+          json = m ? JSON.parse(m[0]) : null;
+        } catch {
+          json = null;
+        }
+      }
+      return json ? { ok: true, json } : { ok: false, detalle: "la IA no devolvió un JSON válido" };
+    } catch (e) {
+      return { ok: false, detalle: e?.name === "AbortError" ? "la IA no respondió a tiempo" : `error al llamar a la IA: ${e?.message ?? e}` };
+    } finally {
+      clearTimeout(t);
+    }
+  };
+}
+
+/**
  * Prueba la clave/proveedor/modelo con una peticion minima (sin datos de
  * clientes). Devuelve {ok, status, detalle, ms}.
  */
