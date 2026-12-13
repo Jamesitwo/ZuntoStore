@@ -7,6 +7,7 @@ import { backend } from "../api/backend";
 import { errMsg } from "../api/client";
 import { ErrorBanner, PageHeader, Spinner } from "../components/ui";
 import { useToast } from "../components/Toast";
+import { useInboxBot } from "../lib/botInbox";
 import { ConfigSolucion, PuntosDropLista, SolucionNovedad, type NovedadSol, type PuntoDrop } from "../components/NovedadSolucion";
 
 interface Opcion {
@@ -138,6 +139,7 @@ function Quedan({ n }: { n: Novedad }) {
 
 export function NovedadesPage() {
   const toast = useToast();
+  const inbox = useInboxBot();
   const [r, setR] = useState<Respuesta | null>(null);
   const [error, setError] = useState("");
   const [trayendo, setTrayendo] = useState(false);
@@ -318,6 +320,15 @@ export function NovedadesPage() {
                           {n.telefono} · {n.ciudad}
                           {n.departamento ? `, ${n.departamento}` : ""}
                         </div>
+                        {(() => {
+                          const tel = String(n.telefono ?? "").replace(/\D/g, "");
+                          const url = tel ? inbox(tel.length === 10 ? `57${tel}` : tel) : null;
+                          return url ? (
+                            <a className="btn secondary small" href={url} target="_blank" rel="noreferrer" title="Abrir la conversación en Lucid Bot">
+                              💬 Ver chat
+                            </a>
+                          ) : null;
+                        })()}
                       </td>
                       <td>
                         <div>
