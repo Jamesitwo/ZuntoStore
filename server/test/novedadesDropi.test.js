@@ -100,3 +100,21 @@ test("avisar al cliente: manda el texto simple al teléfono y queda registrado; 
   await n.recibir({ order_id: 22222222, novedad: "No se localiza direccion", telefono: "3004445566" });
   assert.equal(enviados.length, 2, "el mismo aviso repetido no vuelve a escribir");
 });
+
+test("aviso con el id del pedido de LucidSales: se busca su orden de Dropi", async () => {
+  const ruta = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "nov-")), "n.json");
+  const n = crearNovedadesDropi({
+    ruta,
+    log: {},
+    obtenerSesion: async () => ({ ok: false }),
+    dropiDePedido: (id) => ({ 8778227: "100553895" })[id] ?? null,
+  });
+  const r = await n.recibir({ pedido_id: 8778227, novedad: "Se visita, no se logra entrega" });
+  assert.deepEqual([r.ok, r.id, r.pedido], [true, "100553895", "8778227"]);
+  assert.equal(n.lista().filas[0].pedidoLucid, "8778227");
+  const r2 = await n.recibir({ id: 8778227 });
+  assert.deepEqual([r2.id, r2.nueva], ["100553895", false]);
+  const r3 = await n.recibir({ pedido_id: 1234567 });
+  assert.equal(r3.ok, false);
+  assert.match(r3.detalle, /no tiene orden de Dropi/);
+});

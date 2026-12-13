@@ -2256,6 +2256,15 @@ export function crearSubidaAutomatica({
       return tiendaDropiDe(leer(), idEmpresa);
     },
 
+    /** Orden de Dropi con la que se subio un pedido de LucidSales (o null). */
+    ordenDropiDePedido(id) {
+      const clave = String(id ?? "").replace(/\D/g, "");
+      if (!clave) return null;
+      const p = resultadosTerminales.get(clave) ?? leer().procesados?.[clave] ?? null;
+      const d = p?.dropi?.id ?? String(p?.detalle ?? "").match(/#(\d{8,})/)?.[1] ?? null;
+      return d ? String(d) : null;
+    },
+
     estadoPedido(id) {
       const clave = String(id ?? "");
       return resultadosTerminales.get(clave) ?? leer().procesados?.[clave] ?? null;

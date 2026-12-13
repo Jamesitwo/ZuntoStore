@@ -107,7 +107,7 @@ export function ultimaNovedad(orden = {}) {
   };
 }
 
-export function crearNovedadesDropi({ ruta, obtenerSesion, llamarEnNavegador = null, enviarAviso = null, avisoAutomatico = () => false, fetchImpl = (...a) => fetch(...a), base = API_DROPI, log = console, buscarPedido = null } = {}) {
+export function crearNovedadesDropi({ ruta, obtenerSesion, llamarEnNavegador = null, enviarAviso = null, avisoAutomatico = () => false, dropiDePedido = null, fetchImpl = (...a) => fetch(...a), base = API_DROPI, log = console, buscarPedido = null } = {}) {
   const leer = () => {
     try {
       return { novedades: {}, ultima: null, ...JSON.parse(fs.readFileSync(ruta, "utf8")) };
@@ -181,8 +181,24 @@ export function crearNovedadesDropi({ ruta, obtenerSesion, llamarEnNavegador = n
    */
   async function recibir(aviso = {}) {
     const a = aviso && typeof aviso === "object" ? aviso : {};
-    const id = String(a.order_id ?? a.orderId ?? a.id ?? a.orden ?? a.pedido ?? "").replace(/\D/g, "");
-    if (id.length < 5) return { ok: false, detalle: "Falta el id de la orden de Dropi (order_id)" };
+    // order_id = orden de Dropi; pedido_id = pedido de LucidSales (se busca
+    // con que orden de Dropi se subio). "id" suelto: primero como pedido.
+    const limpio = (v) => String(v ?? "").replace(/\D/g, "");
+    const pedidoId = limpio(a.pedido_id ?? a.pedidoId ?? a.id_pedido ?? a.idPedido ?? a.pedido);
+    let id = limpio(a.order_id ?? a.orderId ?? a.orden);
+    let pedido = null;
+    if (!id && pedidoId) {
+      id = limpio(dropiDePedido?.(pedidoId));
+      if (!id) return { ok: false, detalle: `El pedido ${pedidoId} de LucidSales no tiene orden de Dropi registrada en Zunto (¿se subió a mano?). Manda el order_id de Dropi.` };
+      pedido = pedidoId;
+    }
+    if (!id && a.id !== undefined) {
+      const suelto = limpio(a.id);
+      const porPedido = limpio(dropiDePedido?.(suelto));
+      id = porPedido || suelto;
+      if (porPedido) pedido = suelto;
+    }
+    if (id.length < 5) return { ok: false, detalle: "Falta el id: order_id (orden de Dropi) o pedido_id (pedido de LucidSales)" };
     const d = leer();
     const previa = d.novedades[id] ?? null;
     let det = null;
@@ -208,6 +224,7 @@ export function crearNovedadesDropi({ ruta, obtenerSesion, llamarEnNavegador = n
       };
     }
     const fila = armarFila(id, { ...a, ...(det ?? {}) }, nov, previa, "aviso");
+    if (pedido) fila.pedidoLucid = pedido;
     fila.pendienteDetalle = det ? false : true;
     if (falla) fila.falla = falla;
     else delete fila.falla;
@@ -218,7 +235,7 @@ export function crearNovedadesDropi({ ruta, obtenerSesion, llamarEnNavegador = n
     // aviso al cliente por Lucid Bot (si esta encendido el aviso automatico)
     if (nueva && enviarAviso && avisoAutomatico()) await avisar(id).catch(() => {});
     log.log?.(`[novedades] aviso ${id}: ${fila.novedad}${falla ? ` (sin detalle: ${falla})` : ""}`);
-    return { ok: true, id, nueva, tipo: fila.tipo, completa: Boolean(det), ...(falla ? { detalle: falla } : {}) };
+    return { ok: true, id, ...(pedido ? { pedido } : {}), nueva, tipo: fila.tipo, completa: Boolean(det), ...(falla ? { detalle: falla } : {}) };
   }
 
   /** Le escribe al cliente con la plantilla de novedades. -> { ok, detalle? } */

@@ -192,6 +192,8 @@ export function crearServiciosCuenta({ cuenta, config, inter, turnoDropi = null 
     llamarEnNavegador: (ruta, op) =>
       turnoDropi ? turnoDropi(cuenta.id, navPropio, () => navPropio.llamarApi(ruta, op)) : navPropio.llamarApi(ruta, op),
     enviarAviso: (a) => lucidBotContactos.enviarNovedad(a),
+    // el aviso puede traer el id del pedido de LucidSales en vez de la orden de Dropi
+    dropiDePedido: (id) => subidaAuto.ordenDropiDePedido(id),
     avisoAutomatico: () => lucidBotContactos.novedadAuto(),
   });
   // clave de la API de ESTA cuenta (la variable API_KEY solo vale para la 1)

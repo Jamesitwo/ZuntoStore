@@ -30,6 +30,7 @@ interface Novedad {
   opciones: Opcion[];
   sugerida: { principal: Opcion | null; puntoDrop: Opcion | null };
   solucionadaEnDropi: boolean;
+  pedidoLucid?: string;
   aviso?: { ts: string; ok: boolean; texto: string; detalle?: string };
   estado: string;
   horas: number | null;
@@ -246,6 +247,11 @@ export function NovedadesPage() {
                       </td>
                       <td>
                         <div>{n.id}</div>
+                        {n.pedidoLucid ? (
+                          <a className="small" href={`/pedidos/${n.pedidoLucid}`} target="_blank" rel="noreferrer">
+                            pedido {n.pedidoLucid}
+                          </a>
+                        ) : null}
                         <div className="muted small">
                           {n.guia} · {n.transportadora}
                         </div>
