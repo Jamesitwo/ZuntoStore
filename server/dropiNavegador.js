@@ -801,6 +801,14 @@ export function crearDropiNavegador(config = {}) {
 
   async function seleccionarTienda(p, nombre) {
     const objetivo = normalizarTexto(nombre);
+    // el selector de tienda a veces se pinta unos segundos despues que los
+    // datos del cliente: se espera (hasta ~12 s) antes de darlo por ausente
+    const selectoresTienda =
+      'dropi-select-lib[data-cy="order-create-client-store"], [data-cy="order-create-client-store-field"], dropi-select[data-cy="order-create-client-store"], [data-cy*="store"] p-dropdown, p-dropdown[formcontrolname*="store" i], p-dropdown[formcontrolname*="shop" i]';
+    for (let i = 0; i < 24; i++) {
+      if (await p.locator(selectoresTienda).count().catch(() => 0)) break;
+      await p.waitForTimeout(500);
+    }
     const dlg = p.locator('[data-cy="create-order"]').first();
     const raiz = (await dlg.count().catch(() => 0)) ? dlg : p;
 
