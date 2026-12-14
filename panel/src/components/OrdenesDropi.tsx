@@ -17,6 +17,7 @@ interface Fila {
   estado?: string;
   cancelable?: boolean;
   nombre?: string;
+  telefono?: string;
   ciudad?: string;
   tienda?: string;
   transportadora?: string;
@@ -30,6 +31,7 @@ interface FilaOp {
   ok: boolean;
   estado: string;
   nombre: string;
+  telefono?: string;
   ciudad: string;
   transportadora: string;
   guia: string;
@@ -156,6 +158,7 @@ export function OrdenesDropi() {
               <td>
                 {f.nombre}
                 {f.ciudad ? <span className="muted small"> · {f.ciudad}</span> : null}
+                {f.telefono ? <div className="small">📞 {f.telefono}</div> : null}
               </td>
               <td>
                 {f.pedido?.id ? (
@@ -303,6 +306,7 @@ export function OrdenesDropi() {
                         <td>
                           {f.nombre}
                           {f.ciudad ? <span className="muted small"> · {f.ciudad}</span> : null}
+                          {f.telefono ? <div className="small">📞 {f.telefono}</div> : null}
                         </td>
                         <td>
                           {f.pedido?.id ? (

@@ -2437,6 +2437,7 @@ export function crearSubidaAutomatica({
               ok: f.ok,
               estado: f.estado ?? "",
               nombre: f.nombre ?? "",
+              telefono: f.telefono ?? "",
               ciudad: f.ciudad ?? "",
               transportadora: f.transportadora ?? "",
               guia: f.guia ?? "",
