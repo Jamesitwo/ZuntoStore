@@ -2061,6 +2061,17 @@ test("quitar de «volver a subir»: no se sube aunque esté Confirmado", async (
   fs.rmSync(ruta, { force: true });
 });
 
+test("agotado cancelado por una persona: sale de agotados y no se reintenta", async () => {
+  const { s, ruta } = armar({ pedidos: [] });
+  s.registrarResultado(7, "sin-stock", "Dropi dice Agotado", { producto: { idDropi: "2113928", nombre: "Combo", stock: "Agotado" } });
+  assert.equal(s.agotados().length, 1);
+  assert.equal(s.canceladoSinStock(7, { quien: "ana", motivo: "sin stock" }), true);
+  assert.equal(s.agotados().length, 0);
+  assert.equal(s.estadoPedido(7).accion, "cancelado-sin-stock");
+  assert.equal(s.canceladoSinStock(99), false);
+  fs.rmSync(ruta, { force: true });
+});
+
 test("nombre de producto que llega como código («ls-prod-94923»): se busca el nombre real", async () => {
   const { completarNombres } = await import("../subidaAutomatica.js");
   const { resumenDePedido } = await import("../agente.js");

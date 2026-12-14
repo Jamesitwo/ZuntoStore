@@ -64,6 +64,7 @@ const VEREDICTOS: Record<string, { texto: string; tono: "ok" | "warn" | "alerta"
   "entrega-programada": { texto: "PROGRAMADO — el cliente lo pidió para otra fecha; se envía cuando se acerque", tono: "warn" },
   "resuelto-a-mano": { texto: "RESUELTO — una persona lo subió a mano o lo movió en LucidSales; no se reintenta", tono: "ok" },
   "no-subir": { texto: "QUITADO — una persona lo quitó de «volver a subir»; no se sube", tono: "ok" },
+  "cancelado-sin-stock": { texto: "CANCELADO — el producto seguía agotado en Dropi y una persona canceló el pedido", tono: "ok" },
 };
 
 /**

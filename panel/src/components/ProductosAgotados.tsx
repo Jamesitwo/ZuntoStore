@@ -7,6 +7,10 @@ import { backend, backendSuave } from "../api/backend";
 import { errMsg } from "../api/client";
 import { fmtFecha, haceCuanto } from "../lib/format";
 import { useToast } from "./Toast";
+import { useConfirmar } from "./Confirmar";
+
+const DIA = 24 * 3600 * 1000;
+const diasDesde = (iso: string) => Math.floor((Date.now() - Date.parse(iso)) / DIA);
 
 interface PedidoAgotado {
   id: string;
@@ -29,7 +33,56 @@ interface Agotado {
 
 export function ProductosAgotados({ compacto = false }: { compacto?: boolean }) {
   const toast = useToast();
+  const confirmar = useConfirmar();
   const [lista, setLista] = useState<Agotado[] | null>(null);
+  // cancelar pedidos de un producto que no consigue stock
+  const [cancelando, setCancelando] = useState<string | null>(null);
+  const [minDias, setMinDias] = useState(0);
+  const [elegidos, setElegidos] = useState<Set<string>>(new Set());
+  const [motivo, setMotivo] = useState("Producto agotado en el proveedor");
+  const abrirCancelar = (g: Agotado) => {
+    if (cancelando === g.clave) {
+      setCancelando(null);
+      return;
+    }
+    setCancelando(g.clave);
+    setAbierto(null);
+    setMinDias(0);
+    setElegidos(new Set(g.pedidos.map((p) => String(p.id))));
+  };
+  const filtrarPorDias = (g: Agotado, d: number) => {
+    setMinDias(d);
+    setElegidos(new Set(g.pedidos.filter((p) => diasDesde(p.ts) >= d).map((p) => String(p.id))));
+  };
+  const cancelar = async (g: Agotado) => {
+    const ids = g.pedidos.map((p) => String(p.id)).filter((id) => elegidos.has(id));
+    if (!ids.length) return;
+    const ok = await confirmar({
+      titulo: `¿Cancelar ${ids.length} pedido(s) de «${g.nombre || `producto ${g.idDropi ?? ""}`}»?`,
+      mensaje: `Pasan a Cancelado en LucidSales con el motivo «${motivo.trim() || "Producto agotado en el proveedor"}» y salen de esta lista. No se suben a Dropi.`,
+      confirmar: `Sí, cancelar ${ids.length}`,
+      cancelar: "No",
+      peligro: true,
+      icono: "✕",
+    });
+    if (!ok) return;
+    setOcupado(g.clave);
+    try {
+      const r = await backend<{ ok: boolean; canceladas: number; resultados: Array<{ id: string; ok: boolean; detalle?: string }> }>("/api/subida/agotados/cancelar", {
+        method: "POST",
+        body: { ids, motivo },
+      });
+      const fallos = r.resultados.filter((x) => !x.ok);
+      if (r.canceladas) toast.success(`${r.canceladas} pedido(s) cancelados`);
+      if (fallos.length) toast.error(`${fallos.length} no se cancelaron: ${fallos.slice(0, 3).map((f) => `${f.id} (${f.detalle})`).join("; ")}`);
+      setCancelando(null);
+      cargar();
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setOcupado(null);
+    }
+  };
   const [foto, setFoto] = useState<string | null>(null);
   const [abierto, setAbierto] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
@@ -112,8 +165,66 @@ export function ProductosAgotados({ compacto = false }: { compacto?: boolean }) 
                     <button type="button" className={`btn sm${repuso ? " primary" : ""}`} disabled={ocupado === g.clave} onClick={() => void reintentar(g)}>
                       {ocupado === g.clave ? "…" : "Reintentar pedidos"}
                     </button>
+                    {!repuso ? (
+                      <button type="button" className="btn sm danger" disabled={ocupado === g.clave} onClick={() => abrirCancelar(g)}>
+                        Cancelar pedidos
+                      </button>
+                    ) : null}
                   </div>
                 </div>
+                {cancelando === g.clave ? (
+                  <div className="agotado-cancelar">
+                    <div className="row gap wrap">
+                      <label>
+                        <span className="muted small">Cuáles</span>
+                        <select value={minDias} onChange={(e) => filtrarPorDias(g, Number(e.target.value))}>
+                          <option value={0}>Todos</option>
+                          {[2, 3, 5, 7, 10].map((d) => (
+                            <option key={d} value={d}>
+                              Con {d} días o más esperando
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label style={{ flex: 1, minWidth: 220 }}>
+                        <span className="muted small">Motivo (queda en LucidSales)</span>
+                        <input value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={200} />
+                      </label>
+                    </div>
+                    <div className="agotado-pedidos">
+                      {g.pedidos.map((p) => {
+                        const k = String(p.id);
+                        return (
+                          <label key={k} className="agotado-pedido check-linea">
+                            <input
+                              type="checkbox"
+                              checked={elegidos.has(k)}
+                              onChange={() =>
+                                setElegidos((s) => {
+                                  const n = new Set(s);
+                                  if (n.has(k)) n.delete(k);
+                                  else n.add(k);
+                                  return n;
+                                })
+                              }
+                            />
+                            <strong>#{p.numero ?? p.id}</strong>
+                            <span>{p.cliente || "Sin nombre"}</span>
+                            <span className="muted small">esperando {haceCuanto(p.ts) || fmtFecha(p.ts)}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                    <div className="row gap">
+                      <button type="button" className="btn sm danger" disabled={!elegidos.size || ocupado === g.clave} onClick={() => void cancelar(g)}>
+                        {ocupado === g.clave ? "Cancelando…" : `Cancelar ${elegidos.size} pedido(s)`}
+                      </button>
+                      <button type="button" className="btn sm" onClick={() => setCancelando(null)}>
+                        Cerrar
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
                 {abierto === g.clave ? (
                   <div className="agotado-pedidos">
                     {g.pedidos.map((p) => (

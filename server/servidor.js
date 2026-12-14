@@ -1838,6 +1838,50 @@ export function crearManejador({
       return;
     }
 
+    // ---- POST /api/subida/agotados/cancelar ----
+    // { ids: [pedidos de LucidSales], motivo } -> los pasa a Cancelado en
+    // LucidSales (producto sin stock en Dropi) y salen de agotados
+    if (req.method === "POST" && ruta === "/api/subida/agotados/cancelar") {
+      autorizar(req);
+      const cuerpo = (await leerCuerpo(req)) ?? {};
+      const ids = [...new Set((Array.isArray(cuerpo.ids) ? cuerpo.ids : []).map((x) => String(x ?? "").replace(/\D/g, "")).filter(Boolean))].slice(0, 300);
+      if (!ids.length) throw new ErrorApi(400, "No llegó ningún pedido");
+      const motivo = String(cuerpo.motivo ?? "").trim().slice(0, 200) || "Producto agotado en el proveedor";
+      const quien = usuarioDe(req) ?? "";
+      const resultados = [];
+      for (const id of ids) {
+        const previo = subida.estadoPedido?.(id);
+        if (previo && previo.accion !== "sin-stock") {
+          resultados.push({ id, ok: false, detalle: "ya no está agotado (se subió o cambió)" });
+          continue;
+        }
+        try {
+          const r = await cambiarEstado({ cliente, id, tienda: previo?.tienda ?? tiendaDe(req), estado: 1, motivo });
+          historial.registrar({
+            ts: new Date().toISOString(),
+            id: r.id,
+            idPedido: r.idPedido,
+            idEmpresa: r.idEmpresa,
+            de: r.estadoAnterior,
+            a: r.estadoNuevo,
+            motivo,
+            origen: "agotados",
+            usuario: quien,
+            sinCambios: r.sinCambios,
+            ok: true,
+          });
+          subida.canceladoSinStock?.(id, { quien, motivo });
+          resultados.push({ id, ok: true, numero: r.idPedido });
+        } catch (e) {
+          resultados.push({ id, ok: false, detalle: e?.message ?? String(e) });
+        }
+      }
+      const canceladas = resultados.filter((x) => x.ok).length;
+      console.log(`[agotados] ${quien || "?"} canceló ${canceladas} de ${ids.length} pedido(s) sin stock`);
+      json(res, 200, { ok: true, canceladas, resultados });
+      return;
+    }
+
     // ---- GET /api/subida/agotados ----
     // Productos agotados en Dropi con sus pedidos frenados; si la foto del
     // catalogo de anoche ya lo trae con stock, se avisa que repuso.

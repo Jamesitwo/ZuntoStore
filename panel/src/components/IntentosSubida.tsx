@@ -51,6 +51,7 @@ const RESULTADO: Record<string, { texto: string; tono: "ok" | "warn" | "mal" }> 
   "posible-duplicado": { texto: "Posible pedido repetido", tono: "mal" },
   "resuelto-a-mano": { texto: "Resuelto por una persona", tono: "ok" },
   "no-subir": { texto: "Quitado de volver a subir", tono: "ok" },
+  "cancelado-sin-stock": { texto: "Cancelado por falta de stock", tono: "ok" },
   "entrega-programada": { texto: "Entrega programada", tono: "warn" },
   "pedido-antiguo": { texto: "Pedido antiguo", tono: "warn" },
 };

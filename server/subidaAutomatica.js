@@ -51,6 +51,8 @@ const FINALES = new Set([
   "resuelto-a-mano",
   // una persona quito el pedido de «volver a subir»: no se sube
   "no-subir",
+  // agotado en Dropi demasiado tiempo: una persona cancelo el pedido
+  "cancelado-sin-stock",
 ]);
 /** Resultados en revision que se dan por resueltos si una persona mueve el pedido. */
 const RESOLUBLES = new Set(["esperando-direccion", "requiere-revision", "direccion-invalida", "envio-caro", "sin-transportadora", "sin-stock", "posible-duplicado", "entrega-programada"]);
@@ -2355,6 +2357,17 @@ export function crearSubidaAutomatica({
       }
       if (quitados.length && !guardar(c)) throw new ErrorApi(500, "No se pudo guardar");
       return { ok: true, quitados: quitados.length, yaSubidos };
+    },
+
+    /** Pedido agotado que una persona cancelo en LucidSales: sale de agotados y no se reintenta. */
+    canceladoSinStock(id, { quien = "", motivo = "" } = {}) {
+      const c = leer();
+      const clave = String(id ?? "").trim();
+      if (!clave || !c.procesados?.[clave]) return false;
+      marcar(c, clave, "cancelado-sin-stock", `cancelado por falta de stock${quien ? ` (${quien})` : ""}${motivo ? `: ${motivo}` : ""}`);
+      resultadosTerminales.delete(clave);
+      prioritarios.delete(clave);
+      return true;
     },
 
     /** Una persona dice que ya subio el pedido a mano: sale de revision y no se reintenta. */
