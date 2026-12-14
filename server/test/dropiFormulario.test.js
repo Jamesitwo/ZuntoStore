@@ -862,6 +862,12 @@ test("San Jose Del Nus en Dropi es «San Jose Del Nus (san Jose De Nuestra Seño
   assert.equal(coincideUbicacion("San Jose De Isnos", variantesUbicacion("San Jose Del Nus"), "Antioquia"), false);
 });
 
+test("San Carlos Guaroa en Dropi es San Carlos De Guaroa", () => {
+  assert.equal(coincideUbicacion("San Carlos De Guaroa", variantesUbicacion("San Carlos Guaroa"), "Meta"), true);
+  assert.equal(coincideUbicacion("San Carlos De Guaroa", variantesUbicacion("Guaroa"), "Meta"), true);
+  assert.equal(coincideUbicacion("San Carlos", variantesUbicacion("San Carlos Guaroa"), "Meta"), false);
+});
+
 test("Armenia Mantequilla (Antioquia) en Dropi es ARMENIA", () => {
   assert.equal(coincideUbicacion("ARMENIA", variantesUbicacion("Armenia Mantequilla"), "Antioquia"), true);
   assert.equal(coincideUbicacion("ARMENIA", variantesUbicacion("Armenia"), "Quindío"), true);

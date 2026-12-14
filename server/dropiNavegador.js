@@ -229,6 +229,8 @@ const EQUIVALENTES_UBICACION = [
     "el nus",
     "nus",
   ],
+  // San Carlos de Guaroa (Meta): el cliente escribe "San Carlos Guaroa"
+  ["san carlos de guaroa", "san carlos guaroa", "guaroa"],
 ];
 
 /** Apellido para el formulario de Dropi: si no hay, el nombre otra vez. */
