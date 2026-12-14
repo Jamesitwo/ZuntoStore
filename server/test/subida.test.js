@@ -2046,6 +2046,21 @@ test("volver a subir con dos transportadoras: se manda elegir la de flete más b
   fs.rmSync(ruta, { force: true });
 });
 
+test("quitar de «volver a subir»: no se sube aunque esté Confirmado", async () => {
+  const { s, ruta, subidos } = armar({
+    pedidos: [{ id: 1, EstadoPedido: 2, completo: { ...COMPLETO, EstadoPedido: 2 } }],
+  });
+  s.configurar({ automatico: true, dryRun: false, estados: [0, 3] });
+  s.registrarResultado(1, "subido", "creado en Dropi #100537240", { dropi: { id: "100537240" } });
+  s.resubir(["1"], { confirmoCancelados: true });
+  assert.deepEqual(s.quitarResubida(["1"], "ana"), { ok: true, quitados: 1, yaSubidos: [] });
+  await new Promise((x) => setTimeout(x, 1800));
+  await s.tick({ forzar: true });
+  assert.equal(subidos.length, 0, "no se subió");
+  assert.equal(s.estadoPedido(1).accion, "no-subir");
+  fs.rmSync(ruta, { force: true });
+});
+
 test("nombre de producto que llega como código («ls-prod-94923»): se busca el nombre real", async () => {
   const { completarNombres } = await import("../subidaAutomatica.js");
   const { resumenDePedido } = await import("../agente.js");

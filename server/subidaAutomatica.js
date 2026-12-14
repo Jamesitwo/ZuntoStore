@@ -49,6 +49,8 @@ const FINALES = new Set([
   "posible-duplicado",
   // una persona ya lo resolvio (lo subio a mano o lo confirmo en LucidSales)
   "resuelto-a-mano",
+  // una persona quito el pedido de «volver a subir»: no se sube
+  "no-subir",
 ]);
 /** Resultados en revision que se dan por resueltos si una persona mueve el pedido. */
 const RESOLUBLES = new Set(["esperando-direccion", "requiere-revision", "direccion-invalida", "envio-caro", "sin-transportadora", "sin-stock", "posible-duplicado", "entrega-programada"]);
@@ -2329,6 +2331,32 @@ export function crearSubidaAutomatica({
       return confProg(leer());
     },
 
+    /**
+     * Quita pedidos de «volver a subir» (Ordenes en Dropi): no se suben ni se
+     * reintentan. Los que ya se subieron no se tocan.
+     */
+    quitarResubida(ids = [], quien = "") {
+      const c = leer();
+      const quitados = [];
+      const yaSubidos = [];
+      for (const x of Array.isArray(ids) ? ids : [ids]) {
+        const k = String(x ?? "").replace(/\D/g, "");
+        const r = c.resubidos?.[k];
+        if (!k || !r) continue;
+        if (c.procesados?.[k]?.accion === "subido" || r.hecho === "subido") {
+          yaSubidos.push(k);
+          continue;
+        }
+        if (r.hecho === "no-subir") continue;
+        prioritarios.delete(k);
+        marcar(c, k, "no-subir", `quitado de «volver a subir»${quien ? ` por ${quien}` : ""}: no se sube`);
+        c.resubidos[k].hecho = "no-subir";
+        quitados.push(k);
+      }
+      if (quitados.length && !guardar(c)) throw new ErrorApi(500, "No se pudo guardar");
+      return { ok: true, quitados: quitados.length, yaSubidos };
+    },
+
     /** Una persona dice que ya subio el pedido a mano: sale de revision y no se reintenta. */
     resueltoAMano(id, quien = "") {
       const c = leer();
@@ -2493,7 +2521,9 @@ export function crearSubidaAutomatica({
           const r = c.resubidos?.[k];
           // un procesado anterior a la operacion es el de la subida vieja
           const nuevo = p && Date.parse(p.ts ?? 0) >= Date.parse(op.ts);
-          const subida = !nuevo
+          const subida = r?.hecho === "no-subir"
+            ? { accion: "no-subir", detalle: "Quitado: no se sube", final: true }
+            : !nuevo
             ? { accion: "en-cola", detalle: "En cola para volver a subir" }
             : {
                 accion: p.accion,
@@ -2509,7 +2539,8 @@ export function crearSubidaAutomatica({
           aSubir: subir.length,
           subidos: subir.filter((f) => f.subida.accion === "subido").length,
           pendientes: subir.filter((f) => f.subida.accion === "en-cola" || !f.subida.final).length,
-          frenados: subir.filter((f) => f.subida.final && f.subida.accion !== "subido").length,
+          frenados: subir.filter((f) => f.subida.final && !["subido", "no-subir"].includes(f.subida.accion)).length,
+          quitados: subir.filter((f) => f.subida.accion === "no-subir").length,
           aMano: filas.filter((f) => f.ok && !f.cancelada && /a mano|no se puede/i.test(f.resultado)).length,
         };
         return { ...op, filas, resumen };

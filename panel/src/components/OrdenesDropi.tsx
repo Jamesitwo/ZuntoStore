@@ -48,13 +48,14 @@ interface Operacion {
   transportadora: number | null;
   transportadora2?: number | null;
   filas: FilaOp[];
-  resumen: { canceladas: number; aSubir: number; subidos: number; pendientes: number; frenados: number; aMano: number };
+  resumen: { canceladas: number; aSubir: number; subidos: number; pendientes: number; frenados: number; aMano: number; quitados?: number };
 }
 
 function EstadoSubida({ f }: { f: FilaOp }) {
   if (!f.subida) return <span className="muted">{f.resultado || "—"}</span>;
   const s = f.subida;
   if (s.accion === "subido") return <span className="badge ok">✓ Subido{s.ordenDropi ? ` · orden ${s.ordenDropi}` : ""}</span>;
+  if (s.accion === "no-subir") return <span className="badge">⛔ Quitado: no se sube</span>;
   if (s.accion === "en-cola") return <span className="badge">⏳ En cola para subir</span>;
   if (!s.final)
     return (
@@ -100,6 +101,22 @@ export function OrdenesDropi() {
   }, [abierto, cargarOps]);
   // mientras haya pedidos subiendo, se actualiza solo
   const hayPendientes = Boolean(ops?.some((o) => o.resumen.pendientes));
+  const [quitando, setQuitando] = useState(false);
+  const quitar = async (pedidos: string[]) => {
+    if (!pedidos.length) return;
+    if (!window.confirm(pedidos.length === 1 ? `¿Quitar el pedido ${pedidos[0]} de «volver a subir»? No se subirá a Dropi.` : `¿Quitar ${pedidos.length} pedidos de «volver a subir»? No se subirán a Dropi.`)) return;
+    setQuitando(true);
+    try {
+      const r = await backend<{ ok: boolean; quitados: number; yaSubidos: string[] }>("/api/subida/dropi-ordenes/quitar", { method: "POST", body: { ids: pedidos } });
+      toast.success(`${r.quitados} quitado(s)${r.yaSubidos.length ? ` · ${r.yaSubidos.length} ya estaban subidos` : ""}`);
+      cargarOps();
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setQuitando(false);
+    }
+  };
+  const pendientesDe = (op: Operacion) => op.filas.filter((f) => f.subida && !f.subida.final && f.pedido?.id).map((f) => String(f.pedido!.id));
   useEffect(() => {
     if (!abierto || !hayPendientes) return;
     const t = setInterval(cargarOps, 10000);
@@ -287,8 +304,14 @@ export function OrdenesDropi() {
                   {op.resumen.aSubir
                     ? ` · ${op.resumen.subidos} de ${op.resumen.aSubir} subida(s)${op.resumen.pendientes ? ` · ${op.resumen.pendientes} en proceso` : ""}${op.resumen.frenados ? ` · ${op.resumen.frenados} sin subir` : ""}`
                     : ""}
+                  {op.resumen.quitados ? ` · ${op.resumen.quitados} quitado(s)` : ""}
                   {op.resumen.aMano ? ` · ${op.resumen.aMano} para hacer a mano` : ""}
                 </summary>
+                {pendientesDe(op).length ? (
+                  <button className="btn secondary" disabled={quitando} onClick={() => void quitar(pendientesDe(op))}>
+                    ⛔ No subir los {pendientesDe(op).length} que siguen pendientes
+                  </button>
+                ) : null}
                 <table className="tabla">
                   <thead>
                     <tr>
@@ -320,6 +343,11 @@ export function OrdenesDropi() {
                         <td className="small">{f.cancelada ? "✓ cancelada" : f.resultado.split(";")[0] || "—"}</td>
                         <td className="small">
                           {f.subida ? <EstadoSubida f={f} /> : <span className="muted">{f.cancelada ? f.resultado.split(";").slice(1).join(";").trim() || "—" : "—"}</span>}
+                          {f.subida && !f.subida.final && f.pedido?.id ? (
+                            <button className="btn secondary" disabled={quitando} onClick={() => void quitar([String(f.pedido!.id)])} title="No subir este pedido">
+                              ⛔ No subir
+                            </button>
+                          ) : null}
                         </td>
                       </tr>
                     ))}

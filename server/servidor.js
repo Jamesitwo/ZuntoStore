@@ -2112,6 +2112,14 @@ export function crearManejador({
     // ---- POST /api/subida/dropi-ordenes ----
     // { ids: [ids de Dropi], accion: "revisar"|"cancelar"|"cancelar-y-subir",
     //   transportadora?, motivo?, confirmo }
+    // POST /api/subida/dropi-ordenes/quitar  { ids: [ids de pedido de LucidSales] }
+    // los quita de «volver a subir» (no se suben ni se reintentan)
+    if (req.method === "POST" && ruta === "/api/subida/dropi-ordenes/quitar") {
+      autorizar(req);
+      const cuerpo = (await leerCuerpo(req)) ?? {};
+      json(res, 200, subida.quitarResubida(cuerpo.ids ?? [], usuarioDe(req) ?? ""));
+      return;
+    }
     // GET: ultimas operaciones y como va la subida de cada pedido
     if (req.method === "GET" && ruta === "/api/subida/dropi-ordenes") {
       autorizar(req);
