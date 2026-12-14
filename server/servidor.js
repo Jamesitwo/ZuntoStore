@@ -2126,6 +2126,7 @@ export function crearManejador({
         ids: cuerpo.ids,
         accion,
         transportadora: cuerpo.transportadora ?? null,
+        transportadora2: cuerpo.transportadora2 ?? null,
         motivo: cuerpo.motivo ?? "",
         confirmo: cuerpo.confirmo === true,
         quien: usuarioDe(req) ?? "",

@@ -1684,11 +1684,20 @@ export function crearSubidaAutomatica({
             chatUrl: conv?.meta?.chatUrl ?? conv?.meta?.chat_url ?? conv?.meta?.inboxUrl ?? "",
           };
           const plan = planEnvio(c, resumen, { oficina: aOficina ? "Inter Rapidísimo" : null });
-          // «volver a subir» con cambio de transportadora: solo esa
-          const tResubir = Number(c.resubidos?.[id]?.hecho ? 0 : c.resubidos?.[id]?.transportadora);
-          if (tResubir && TRANSPORTADORAS_VALIDAS.includes(tResubir) && !aOficina) plan.transportadoras = [tResubir];
+          // «volver a subir» con cambio de transportadora: solo esa, o esa y
+          // una segunda (se elige la de flete mas barato). Si la direccion es
+          // una oficina de Inter, va por Inter igual (aOficina manda).
+          const rs = c.resubidos?.[id]?.hecho ? null : c.resubidos?.[id];
+          const tResubir = [Number(rs?.transportadora), Number(rs?.transportadora2)].filter(
+            (x, i, a) => x && TRANSPORTADORAS_VALIDAS.includes(x) && a.indexOf(x) === i,
+          );
+          if (tResubir.length && !aOficina) {
+            plan.transportadoras = tResubir;
+            plan.masBarata = tResubir.length > 1;
+          }
           intento.envio = {
             transportadoras: plan.transportadoras,
+            ...(plan.masBarata ? { masBarata: true } : {}),
             tope: plan.maxEnvio ?? null,
             motivoTope: plan.motivoTope ?? null,
             gananciaMin: plan.gananciaMin ?? null,
@@ -1715,6 +1724,7 @@ export function crearSubidaAutomatica({
               // si vive en un corregimiento, en Dropi se busca ese municipio
               corregimiento: r2.extraido?.corregimiento || "",
               transportadoras: plan.transportadoras,
+              masBarata: Boolean(plan.masBarata),
               maxEnvio: plan.maxEnvio,
               gananciaMin: plan.gananciaMin,
               oficinaInter: plan.oficinaInter,
@@ -2339,7 +2349,7 @@ export function crearSubidaAutomatica({
      * otra transportadora si se elige).
      *   accion: "revisar" | "cancelar" | "cancelar-y-subir"
      */
-    async operacionDropi({ ids = [], accion = "revisar", transportadora = null, motivo = "", confirmo = false, quien = "" } = {}) {
+    async operacionDropi({ ids = [], accion = "revisar", transportadora = null, transportadora2 = null, motivo = "", confirmo = false, quien = "" } = {}) {
       if (!dropiOrdenes) throw new ErrorApi(503, "Las órdenes de Dropi no están disponibles en este servidor");
       const lista = [...new Set((Array.isArray(ids) ? ids : []).map((x) => String(x ?? "").replace(/\D/g, "")).filter((x) => x.length >= 5))].slice(0, 300);
       if (!lista.length) throw new ErrorApi(400, "Pega al menos un ID de orden de Dropi");
@@ -2410,7 +2420,7 @@ export function crearSubidaAutomatica({
         filas.push(f);
       }
       let subidos = 0;
-      if (aSubir.length) subidos = this.resubir(aSubir, { confirmoCancelados: true, quien, transportadora }).resubidos;
+      if (aSubir.length) subidos = this.resubir(aSubir, { confirmoCancelados: true, quien, transportadora, transportadora2 }).resubidos;
       const cuenta = (fn) => filas.filter(fn).length;
       // queda guardada para ver despues como termino (sobre todo la subida)
       if (cambia) {
@@ -2421,6 +2431,7 @@ export function crearSubidaAutomatica({
             quien: String(quien || "").slice(0, 80),
             accion,
             transportadora: Number(transportadora) || null,
+            transportadora2: (Number(transportadora) && Number(transportadora2) !== Number(transportadora) && Number(transportadora2)) || null,
             filas: filas.map((f) => ({
               id: f.id,
               ok: f.ok,
@@ -2512,7 +2523,7 @@ export function crearSubidaAutomatica({
      * se suben ya, con todas las validaciones. Solo con la confirmacion de que
      * se cancelaron en Dropi: si no, quedarian dobles.
      */
-    resubir(ids = [], { confirmoCancelados = false, quien = "", transportadora = null } = {}) {
+    resubir(ids = [], { confirmoCancelados = false, quien = "", transportadora = null, transportadora2 = null } = {}) {
       if (confirmoCancelados !== true) throw new ErrorApi(400, "Confirma que ya cancelaste esas órdenes en Dropi (si no, quedarían dobles)");
       const lista = [...new Set((Array.isArray(ids) ? ids : []).map((x) => String(x ?? "").replace(/\D/g, "")).filter(Boolean))].slice(0, 500);
       if (!lista.length) throw new ErrorApi(400, "No llegó ningún id de pedido");
@@ -2523,10 +2534,13 @@ export function crearSubidaAutomatica({
       for (const k of lista) {
         const previo = c.procesados?.[k];
         const t = Number(transportadora);
+        const t2 = Number(transportadora2);
+        const okT = t && TRANSPORTADORAS_VALIDAS.includes(t);
         c.resubidos[k] = {
           ts,
           quien: String(quien || "").slice(0, 80),
-          ...(t && TRANSPORTADORAS_VALIDAS.includes(t) ? { transportadora: t } : {}),
+          ...(okT ? { transportadora: t } : {}),
+          ...(okT && t2 && t2 !== t && TRANSPORTADORAS_VALIDAS.includes(t2) ? { transportadora2: t2 } : {}),
           anterior: previo ? { accion: previo.accion, idDropi: previo.dropi?.id ?? null, ts: previo.ts ?? null } : null,
         };
         if (c.procesados) delete c.procesados[k];

@@ -44,6 +44,7 @@ interface Operacion {
   quien: string;
   accion: string;
   transportadora: number | null;
+  transportadora2?: number | null;
   filas: FilaOp[];
   resumen: { canceladas: number; aSubir: number; subidos: number; pendientes: number; frenados: number; aMano: number };
 }
@@ -78,6 +79,8 @@ export function OrdenesDropi() {
   const [texto, setTexto] = useState("");
   const [accion, setAccion] = useState<Accion>("cancelar-y-subir");
   const [transportadora, setTransportadora] = useState<number | "">("");
+  // segunda opcion: entre las dos se elige la de flete mas barato
+  const [transportadora2, setTransportadora2] = useState<number | "">("");
   const [revision, setRevision] = useState<Respuesta | null>(null);
   const [resultado, setResultado] = useState<Respuesta | null>(null);
   const [confirmo, setConfirmo] = useState(false);
@@ -106,7 +109,7 @@ export function OrdenesDropi() {
     try {
       const r = await backend<Respuesta>("/api/subida/dropi-ordenes", {
         method: "POST",
-        body: { ids, accion: tipo, transportadora: transportadora || null, confirmo: tipo !== "revisar" },
+        body: { ids, accion: tipo, transportadora: transportadora || null, transportadora2: (transportadora && transportadora2) || null, confirmo: tipo !== "revisar" },
       });
       if (tipo === "revisar") {
         setRevision(r);
@@ -174,7 +177,9 @@ export function OrdenesDropi() {
     </div>
   );
 
-  const nTrans = TRANSPORTADORAS.find(([i]) => i === transportadora)?.[1];
+  const nTrans1 = TRANSPORTADORAS.find(([i]) => i === transportadora)?.[1];
+  const nTrans2 = transportadora2 ? TRANSPORTADORAS.find(([i]) => i === transportadora2)?.[1] : undefined;
+  const nTrans = nTrans1 && nTrans2 ? `${nTrans1} o ${nTrans2} (la de flete más barato)` : nTrans1;
   const cancelables = revision?.resumen.cancelables ?? 0;
 
   return (
@@ -206,11 +211,31 @@ export function OrdenesDropi() {
         {accion === "cancelar-y-subir" ? (
           <label>
             <span className="muted small">Transportadora al volver a subir</span>
-            <select value={transportadora} onChange={(e) => setTransportadora(e.target.value ? Number(e.target.value) : "")}>
+            <select
+              value={transportadora}
+              onChange={(e) => {
+                const v = e.target.value ? Number(e.target.value) : "";
+                setTransportadora(v);
+                if (!v || v === transportadora2) setTransportadora2("");
+              }}
+            >
               <option value="">La de siempre (tus reglas de envío)</option>
               {TRANSPORTADORAS.map(([i, n]) => (
                 <option key={i} value={i}>
                   Solo {n}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        {accion === "cancelar-y-subir" && transportadora ? (
+          <label>
+            <span className="muted small">Segunda transportadora (opcional)</span>
+            <select value={transportadora2} onChange={(e) => setTransportadora2(e.target.value ? Number(e.target.value) : "")}>
+              <option value="">Ninguna</option>
+              {TRANSPORTADORAS.filter(([i]) => i !== transportadora).map(([i, n]) => (
+                <option key={i} value={i}>
+                  {n}
                 </option>
               ))}
             </select>
@@ -229,7 +254,7 @@ export function OrdenesDropi() {
                 <input type="checkbox" checked={confirmo} onChange={(e) => setConfirmo(e.target.checked)} />
                 Entiendo que se van a <strong>cancelar en Dropi {cancelables} orden(es)</strong> pendientes (no se puede deshacer)
                 {accion === "cancelar-y-subir"
-                  ? ` y que sus pedidos se vuelven a subir${nTrans ? ` solo con ${nTrans}` : ""}, con todas las validaciones`
+                  ? ` y que sus pedidos se vuelven a subir${nTrans ? ` solo con ${nTrans}` : ""}, con todas las validaciones (si la dirección es una oficina de Interrapidísimo, va por Inter)`
                   : ""}
                 .
               </label>
@@ -247,7 +272,9 @@ export function OrdenesDropi() {
         <div className="ordenes-dropi-historial">
           <h4>Cómo terminaron las últimas operaciones{hayPendientes ? " (se actualiza solo)" : ""}</h4>
           {ops.map((op, i) => {
-            const nT = TRANSPORTADORAS.find(([n]) => n === op.transportadora)?.[1];
+            const nT1 = TRANSPORTADORAS.find(([n]) => n === op.transportadora)?.[1];
+            const nT2 = op.transportadora2 ? TRANSPORTADORAS.find(([n]) => n === op.transportadora2)?.[1] : undefined;
+            const nT = nT1 && nT2 ? `${nT1} o ${nT2} (la más barata)` : nT1;
             return (
               <details key={op.ts} open={i === 0}>
                 <summary>

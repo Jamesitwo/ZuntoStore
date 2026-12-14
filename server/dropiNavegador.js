@@ -1116,9 +1116,23 @@ export function crearDropiNavegador(config = {}) {
    * envio no pase el tope. Devuelve {ok, id, nombre, precio, intentos} o
    * {ok:false, envioCaro, sinTransportadora, detalle, intentos}.
    */
-  async function elegirTransportadora(p, ids, { maxEnvio = null, ciudad = "", permitirSobreTope = false } = {}) {
+  async function elegirTransportadora(p, ids, { maxEnvio = null, ciudad = "", permitirSobreTope = false, masBarata = false } = {}) {
     const intentos = [];
     let primera = true;
+    // la de flete mas barato: se cotizan todas primero y se prueban de la
+    // mas barata a la mas cara (las que no cotizan quedan al final)
+    if (masBarata && ids.length > 1) {
+      const precios = new Map();
+      for (const id of ids) {
+        const c = await cotizar(p, id, primera ? Math.min(25000, lento) : Math.min(6000, lento));
+        primera = false;
+        if (c.ok) precios.set(id, c.precio);
+      }
+      if (precios.size) {
+        ids = [...ids].sort((a, b) => (precios.get(a) ?? Infinity) - (precios.get(b) ?? Infinity));
+        console.log(`[dropi] flete más barato: ${ids.map((i) => `${nombreTransportadora(i)} ${precios.has(i) ? pesos(precios.get(i)) : "sin cotizar"}`).join(" < ")}`);
+      }
+    }
     for (const id of ids) {
       const nombre = nombreTransportadora(id);
       const c = await cotizar(p, id, primera ? Math.min(25000, lento) : Math.min(6000, lento));
@@ -2267,6 +2281,7 @@ export function crearDropiNavegador(config = {}) {
       // 6) transportadora: la primera de la lista que este disponible y cuyo
       //    envio no pase el tope (hay que esperar a que Dropi cotice)
       const selCarrier = await elegirTransportadora(p, candidatas, {
+        masBarata: datos.masBarata === true && !oficinaInter,
         maxEnvio,
         ciudad: ciudadDropi,
         permitirSobreTope: Boolean(maxEnvio && gananciaMin),
