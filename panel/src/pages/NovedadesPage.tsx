@@ -7,6 +7,7 @@ import { backend } from "../api/backend";
 import { errMsg } from "../api/client";
 import { ErrorBanner, PageHeader, Spinner } from "../components/ui";
 import { useToast } from "../components/Toast";
+import { useConfirmar } from "../components/Confirmar";
 import { useInboxBot } from "../lib/botInbox";
 import { ConfigSolucion, PuntosDropLista, SolucionNovedad, type NovedadSol, type PuntoDrop } from "../components/NovedadSolucion";
 
@@ -139,6 +140,7 @@ function Quedan({ n }: { n: Novedad }) {
 
 export function NovedadesPage() {
   const toast = useToast();
+  const confirmar = useConfirmar();
   const inbox = useInboxBot();
   const [r, setR] = useState<Respuesta | null>(null);
   const [error, setError] = useState("");
@@ -167,7 +169,15 @@ export function NovedadesPage() {
   const [marcadas, setMarcadas] = useState<Set<string>>(new Set());
   const eliminar = async (ids: string[]) => {
     if (!ids.length) return;
-    if (!window.confirm(ids.length === 1 ? `¿Eliminar la novedad ${ids[0]} de la lista? (en Dropi no cambia nada)` : `¿Eliminar ${ids.length} novedades de la lista? (en Dropi no cambia nada)`)) return;
+    const ok = await confirmar({
+      titulo: ids.length === 1 ? `¿Quitar la novedad ${ids[0]} de la lista?` : `¿Quitar ${ids.length} novedades de la lista?`,
+      mensaje: "Solo sale de la lista de Zunto: en Dropi la novedad sigue igual.",
+      confirmar: "Sí, quitar",
+      cancelar: "Dejarla",
+      peligro: true,
+      icono: "🗑",
+    });
+    if (!ok) return;
     try {
       const x = await backend<{ ok: boolean; borradas: number }>("/api/novedades/eliminar", { method: "POST", body: { ids } });
       toast.success(`${x.borradas} eliminada(s)`);

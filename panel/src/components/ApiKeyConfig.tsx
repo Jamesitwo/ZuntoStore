@@ -5,6 +5,7 @@ import { backend, backendSuave } from "../api/backend";
 import { errMsg } from "../api/client";
 import { fmtFecha } from "../lib/format";
 import { useToast } from "./Toast";
+import { useConfirmar } from "./Confirmar";
 
 interface Estado {
   generada: boolean;
@@ -16,6 +17,7 @@ interface Estado {
 
 export function ApiKeyConfig() {
   const toast = useToast();
+  const confirmar = useConfirmar();
   const [estado, setEstado] = useState<Estado | null>(null);
   const [nueva, setNueva] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -29,7 +31,13 @@ export function ApiKeyConfig() {
   const generar = async () => {
     if (
       estado?.generada &&
-      !window.confirm("¿Generar una clave nueva? La actual deja de funcionar y habrá que cambiarla en Lucid Bot.")
+      !(await confirmar({
+        titulo: "¿Generar una clave nueva?",
+        mensaje: "La clave actual deja de funcionar y habrá que cambiarla en Lucid Bot y en tus integraciones.",
+        confirmar: "Sí, generar",
+        peligro: true,
+        icono: "🔑",
+      }))
     )
       return;
     setOcupado(true);
@@ -45,7 +53,16 @@ export function ApiKeyConfig() {
   };
 
   const revocar = async () => {
-    if (!window.confirm("¿Revocar la clave? Las integraciones que la usan dejarán de funcionar.")) return;
+    if (
+      !(await confirmar({
+        titulo: "¿Revocar la clave?",
+        mensaje: "Las integraciones que la usan dejarán de funcionar hasta que generes otra.",
+        confirmar: "Sí, revocar",
+        peligro: true,
+        icono: "🔑",
+      }))
+    )
+      return;
     setOcupado(true);
     try {
       setEstado(await backend<any>("/api/apikey", { method: "DELETE" }));

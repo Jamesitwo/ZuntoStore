@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { backend } from "../api/backend";
 import { errMsg } from "../api/client";
 import { useToast } from "./Toast";
+import { useConfirmar } from "./Confirmar";
 
 export interface OpcionDropi {
   id: number;
@@ -62,6 +63,7 @@ export const ESTADOS: Record<string, [string, string]> = {
 
 export function SolucionNovedad({ n, rango, puntos, alCambiar }: { n: NovedadSol; rango: { min: string; max: string } | null; puntos: PuntoDrop[]; alCambiar: () => void }) {
   const toast = useToast();
+  const confirmar = useConfirmar();
   const [abierto, setAbierto] = useState(false);
   const permitidos = TIPOS_SOL.filter((t) => t.ids.some((id) => n.opciones.some((o) => o.id === id)));
   const [tipo, setTipo] = useState(permitidos[0]?.tipo ?? "");
@@ -170,8 +172,19 @@ export function SolucionNovedad({ n, rango, puntos, alCambiar }: { n: NovedadSol
           <button
             className="btn primary"
             disabled={ocupado}
-            onClick={() => {
-              if (tipo === "devolucion" && !window.confirm("¿Pedir la devolución del pedido en Dropi?")) return;
+            onClick={async () => {
+              if (
+                tipo === "devolucion" &&
+                !(await confirmar({
+                  titulo: `¿Devolver el pedido de la orden ${n.id}?`,
+                  mensaje: "Se le pide a Dropi la devolución total del despacho: el pedido vuelve al remitente y ya no se entrega. Hazlo solo si el cliente lo pidió.",
+                  confirmar: "Sí, devolver",
+                  cancelar: "No",
+                  peligro: true,
+                  icono: "↩",
+                }))
+              )
+                return;
               void llamar("/api/novedades/resolver", { id: n.id, tipo, fecha, direccion, detalle }, "Solucionada");
             }}
           >

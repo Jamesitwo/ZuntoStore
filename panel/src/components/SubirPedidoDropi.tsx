@@ -4,6 +4,7 @@ import { backend, backendSuave, cabecerasBackend } from "../api/backend";
 import { AnalisisPedido } from "./AnalisisPedido";
 import { IntentosSubida } from "./IntentosSubida";
 import { useToast } from "./Toast";
+import { useConfirmar } from "./Confirmar";
 import { ErrorBanner, Spinner } from "./ui";
 import { Modal } from "./Modal";
 
@@ -71,6 +72,7 @@ const VEREDICTOS: Record<string, { texto: string; tono: "ok" | "warn" | "alerta"
  */
 function VeredictoAutomatico({ id, recarga }: { id: number | string; recarga: number }) {
   const toast = useToast();
+  const confirmar = useConfirmar();
   const [datos, setDatos] = useState<any>(undefined);
   const [otra, setOtra] = useState(0);
 
@@ -97,7 +99,15 @@ function VeredictoAutomatico({ id, recarga }: { id: number | string; recarga: nu
   }
   const v = VEREDICTOS[reg.accion] ?? { texto: reg.accion, tono: "" };
   const aprobarDuplicado = async () => {
-    if (!window.confirm("¿Revisaste el chat y es una compra NUEVA (no el mismo pedido repetido)? Se subirá en la próxima vuelta.")) return;
+    if (
+      !(await confirmar({
+        titulo: "¿Es una compra nueva?",
+        mensaje: "Revisa el chat: si es una compra NUEVA (no el mismo pedido repetido), se subirá en la próxima vuelta.",
+        confirmar: "Sí, es nueva",
+        cancelar: "Revisar primero",
+      }))
+    )
+      return;
     try {
       await backend(`/api/subida/pedido/${encodeURIComponent(String(id))}/aprobar-duplicado`, { method: "POST", body: {} });
       toast.info("Se subirá en la próxima vuelta de la subida automática");
@@ -187,6 +197,7 @@ export function SubirPedidoDropi({
   onConfirmado?: () => void;
 }) {
   const toast = useToast();
+  const confirmarSubida = useConfirmar();
 
   const [conv, setConv] = useState<any>(null);
   const [cargandoConv, setCargandoConv] = useState(true);
@@ -528,8 +539,15 @@ export function SubirPedidoDropi({
               <button
                 className="btn sm"
                 disabled={subiendo}
-                onClick={() => {
-                  if (window.confirm("¿Revisaste el chat y es una compra NUEVA? Se subirá aunque el cliente tenga otro pedido reciente.")) {
+                onClick={async () => {
+                  if (
+                    await confirmarSubida({
+                      titulo: "¿Subir de todas formas?",
+                      mensaje: "Revisa el chat: si es una compra NUEVA, se sube aunque el cliente tenga otro pedido reciente.",
+                      confirmar: "Sí, subir",
+                      cancelar: "Revisar primero",
+                    })
+                  ) {
                     void subir(true);
                   }
                 }}
