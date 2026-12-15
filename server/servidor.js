@@ -1942,6 +1942,23 @@ export function crearManejador({
       return;
     }
 
+    // ---- GET /api/archivos/imagen?url= ----
+    // Baja una imagen (p. ej. de Dropi) y la devuelve en JPG/PNG para que el
+    // panel la suba a la biblioteca de LucidSales (no depende de Dropi).
+    if (req.method === "GET" && ruta === "/api/archivos/imagen") {
+      autorizar(req);
+      if (!archivos?.descargarImagen) throw new ErrorApi(503, "La descarga de imágenes no está disponible");
+      let img;
+      try {
+        img = await archivos.descargarImagen(url.searchParams.get("url") ?? "");
+      } catch (e) {
+        throw new ErrorApi(400, `No se pudo bajar la imagen: ${e?.message ?? e}`);
+      }
+      res.writeHead(200, { "content-type": img.tipo, "content-length": img.datos.length, "x-ext": img.ext, "cache-control": "no-store" });
+      res.end(img.datos);
+      return;
+    }
+
     // ---- POST /api/archivos/convertir { urls } ----
     // Fotos por enlace (p. ej. de Dropi, en WEBP) -> JPG publico para WhatsApp.
     if (req.method === "POST" && ruta === "/api/archivos/convertir") {

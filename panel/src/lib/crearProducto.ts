@@ -1,8 +1,9 @@
 // Crear en LucidSales un producto que viene de Dropi (desde el Creador IA),
 // igual que lo hace el panel oficial: addproducto (nombre, valor y la primera
 // variante) y luego updateproducto con la ficha completa.
-import { auth, productos } from "../api/endpoints";
-import { backend } from "../api/backend";
+import { auth, biblioteca, productos, urlsDeRespuesta } from "../api/endpoints";
+import { backend, cabecerasBackend } from "../api/backend";
+import { loadSession } from "../api/client";
 import { armarCuerpoProducto, parsearMensajeInicial, serializarMensajeInicial } from "./productos";
 
 /**
@@ -22,6 +23,55 @@ export async function imagenesParaWhatsApp(urls: string[]): Promise<string[]> {
   } catch {
     return urls;
   }
+}
+
+const API_PROPIA = (import.meta.env.VITE_API_PROPIA as string | undefined) ?? "";
+/** Fotos que ya estan en la biblioteca de LucidSales (no se vuelven a subir). */
+const ES_DE_LUCID = /^https:\/\/[^/]*lucidsales\.co\//i;
+// la misma foto (p. ej. la de la ficha y la de la bienvenida) se sube una vez
+const copiadas = new Map<string, string>();
+
+/**
+ * Copia las fotos a la BIBLIOTECA DE LUCIDSALES para no depender de Dropi
+ * (cuando quitan un producto de Dropi sus fotos desaparecen). El servidor
+ * baja cada una (WEBP -> JPG, que WhatsApp no acepta WEBP) y el panel la sube
+ * con POST /biblioteca/uploadS3File. Si una falla, queda como antes (el
+ * enlace original o su JPG en zunto.store): nunca se pierde una foto.
+ */
+export async function imagenesALucid(urls: string[], idShop?: number | string | null): Promise<string[]> {
+  if (!urls.length) return urls;
+  const tienda = idShop ?? loadSession()?.tiendaActiva ?? null;
+  if (!tienda) return imagenesParaWhatsApp(urls);
+  const salida: string[] = [];
+  const fallidas: number[] = [];
+  for (const [i, u] of urls.entries()) {
+    if (ES_DE_LUCID.test(u) || copiadas.has(`${tienda}|${u}`)) {
+      salida.push(copiadas.get(`${tienda}|${u}`) ?? u);
+      continue;
+    }
+    try {
+      const r = await fetch(`${API_PROPIA}/api/archivos/imagen?url=${encodeURIComponent(u)}`, { headers: cabecerasBackend(), signal: AbortSignal.timeout(45000) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const blob = await r.blob();
+      const ext = r.headers.get("x-ext") || (blob.type === "image/png" ? "png" : "jpg");
+      const archivo = new File([blob], `producto-${Date.now()}-${i + 1}.${ext}`, { type: blob.type || "image/jpeg" });
+      const sub: any = await biblioteca.subir(archivo, tienda);
+      const nueva = (Array.isArray(sub?.files) ? urlsDeRespuesta(sub.files) : urlsDeRespuesta(sub))[0];
+      if (!nueva) throw new Error("LucidSales no devolvió la url");
+      copiadas.set(`${tienda}|${u}`, nueva);
+      salida.push(nueva);
+    } catch (e) {
+      console.warn("[fotos] no se pudo copiar a LucidSales:", u, e);
+      salida.push(u);
+      fallidas.push(i);
+    }
+  }
+  // las que no se pudieron copiar: al menos sin WEBP
+  if (fallidas.length) {
+    const conv = await imagenesParaWhatsApp(fallidas.map((i) => salida[i]));
+    fallidas.forEach((i, j) => (salida[i] = conv[j] ?? salida[i]));
+  }
+  return salida;
 }
 
 /** Pais de la tienda (47 = Colombia si no se sabe). */
@@ -67,7 +117,8 @@ export async function crearProductoLucid(d: DatosProductoNuevo): Promise<string>
   const nombre = d.nombre.trim();
   if (!nombre) throw new Error("Falta el nombre del producto");
   if (!(d.precio > 0)) throw new Error("Falta el precio de venta");
-  const imagenes = await imagenesParaWhatsApp((d.imagenes ?? []).filter((u) => /^https:\/\//.test(u)).slice(0, 10));
+  // las fotos se copian a la biblioteca de LucidSales (no dependen de Dropi)
+  const imagenes = await imagenesALucid((d.imagenes ?? []).filter((u) => /^https:\/\//.test(u)).slice(0, 10), d.idEmpresa);
   const pais = await paisTienda(d.idEmpresa);
   const r: any = await productos.add({
     nombre,
@@ -131,8 +182,8 @@ export async function guardarFichaLucid(id: string | number, cambios: Record<str
  * Devuelve "versiones" | "clasico".
  */
 export async function guardarMensajeInicialLucid(id: string | number, texto: string, fotos: string[] = []): Promise<"versiones" | "clasico"> {
-  // las fotos van por WhatsApp: sin WEBP
-  fotos = await imagenesParaWhatsApp(fotos.slice(0, 4));
+  // las fotos van por WhatsApp (sin WEBP) y se copian a LucidSales
+  fotos = await imagenesALucid(fotos.slice(0, 4));
   const pasos = [
     { type: "mensaje_inicial_texto", content: texto, id: Date.now() },
     ...(fotos.length ? [{ type: "mensaje_inicial_imagenes", content: fotos.slice(0, 4), id: Date.now() + 1 }] : []),

@@ -100,6 +100,29 @@ export function crearArchivosPublicos({ dir, maxBytes = MAX_BYTES } = {}) {
   }
 
   /**
+   * Baja UNA imagen por enlace https y la devuelve en JPG o PNG (las demas se
+   * convierten a JPG), para subirla a otro lado (la biblioteca de LucidSales).
+   * -> { datos: Buffer, tipo: "image/jpeg"|"image/png", ext }
+   */
+  async function descargarImagen(url, { fetcher = globalThis.fetch } = {}) {
+    const u = new URL(String(url ?? "").trim());
+    if (u.protocol !== "https:" || !u.hostname.includes(".") || /^[\d.]+$/.test(u.hostname) || /^(localhost|.*\.local|.*\.internal)$/i.test(u.hostname)) {
+      throw new Error("solo enlaces https públicos");
+    }
+    const r = await fetcher(u.toString(), { signal: AbortSignal.timeout(30000), redirect: "follow" });
+    if (!r.ok) throw new Error(`la imagen respondió HTTP ${r.status}`);
+    const datos = Buffer.from(await r.arrayBuffer());
+    if (!datos.length || datos.length > maxBytes) throw new Error("archivo vacío o muy grande");
+    const formato = formatoImagen(datos);
+    if (formato === "jpeg") return { datos, tipo: "image/jpeg", ext: "jpg" };
+    if (formato === "png") return { datos, tipo: "image/png", ext: "png" };
+    if (formato === "desconocido") throw new Error("no es una imagen");
+    const { default: sharp } = await import("sharp");
+    const jpg = await sharp(datos, { animated: false }).rotate().flatten({ background: "#ffffff" }).jpeg({ quality: 88, mozjpeg: true }).toBuffer();
+    return { datos: jpg, tipo: "image/jpeg", ext: "jpg" };
+  }
+
+  /**
    * Imagenes por enlace (p. ej. las de Dropi, muchas en WEBP) -> enlaces que
    * WhatsApp acepta: JPG y PNG quedan igual; WEBP, AVIF, GIF... se pasan a JPG
    * y se guardan aqui como archivo publico. Si una no se puede bajar o
@@ -163,7 +186,7 @@ export function crearArchivosPublicos({ dir, maxBytes = MAX_BYTES } = {}) {
     return `${base}/archivos/${nombre}`;
   }
 
-  return { subir, manejar, convertirImagenes, recordarOrigen, guardarBytes };
+  return { subir, manejar, convertirImagenes, descargarImagen, recordarOrigen, guardarBytes };
 }
 
 /** Formato real de una imagen por sus primeros bytes (no por la extension). */
