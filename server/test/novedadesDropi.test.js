@@ -86,6 +86,8 @@ test("avisar al cliente: manda el texto simple al teléfono y queda registrado; 
     obtenerSesion: async () => ({ ok: false }),
     enviarAviso: async (a) => (enviados.push(a), { ok: true }),
     avisoAutomatico: () => auto,
+    // 10 a. m. en Colombia (de noche el aviso automatico espera a las 8 a. m.)
+    ahora: () => Date.parse("2026-12-12T10:00:00-05:00"),
   });
   await n.recibir({ order_id: 11111111, novedad: "Se visita, no se logra entrega", telefono: "3001112233" });
   assert.equal(enviados.length, 0, "sin automático no escribe");

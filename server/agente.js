@@ -273,7 +273,14 @@ export function coincideDireccion(chat, pedido, { referencias = "" } = {}) {
   // numeros de la direccion (no telefonos ni cedulas)
   // (con los de un digito: "casa 9")
   // (el tipo de via pegado al numero tambien: "Cr125B" = "Cr 125B")
-  const numeros = (v) => new Set(normalizarTexto(v).replace(/([a-z])(\d)/g, "$1 $2").match(/\b\d{1,5}[a-z]?\b/g) ?? []);
+  // (los barrios con fecha, "9 de Agosto", "20 de Julio", no son numeros de la direccion)
+  const numeros = (v) =>
+    new Set(
+      normalizarTexto(v)
+        .replace(/\b\d{1,2}\s+de\s+(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\b/g, " ")
+        .replace(/([a-z])(\d)/g, "$1 $2")
+        .match(/\b\d{1,5}[a-z]?\b/g) ?? [],
+    );
   const numerosChat = numeros(chat);
   const numerosPedido = numeros(objetivo);
   const numerosCoinciden =

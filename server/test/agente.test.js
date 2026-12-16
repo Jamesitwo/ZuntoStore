@@ -516,3 +516,11 @@ test("dirección con el tipo de vía pegado al número: «Cr125B#136-18» = «Cr
   assert.equal(coincideDireccion("Cr. 125B #136-18, Casa primer piso", "Cr125B#136-18 Casa primer piso", { referencias: "Suba Gaitana" }).ok, true);
   assert.equal(coincideDireccion("Cr. 125B #136-18", "Cr125B#136-19").ok, false);
 });
+
+test("dirección: el barrio con fecha («9 de Agosto») no cuenta como número de la dirección", async () => {
+  const { coincideDireccion } = await import("../agente.js");
+  assert.equal(coincideDireccion("Cll 3 # Cr 16-22B, casa en esquina", "Cll 3 # Cr 16-22B, barrio 9 de Agosto, casa en esquina, 9 de Agosto").ok, true);
+  assert.equal(coincideDireccion("Calle 10 # 5-20", "Calle 10 # 5-20, barrio 20 de Julio").ok, true);
+  // pero un numero distinto de la direccion si frena
+  assert.equal(coincideDireccion("Cll 3 # 16-22", "Cll 3 # 16-24, barrio 9 de Agosto").ok, false);
+});
