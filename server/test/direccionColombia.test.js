@@ -529,3 +529,10 @@ test("el cruce se repite después del #: «Carrera 12B Calle 5A #5A18» = Cra 12
   assert.equal(parsearDireccion("carrera 12 B calle 5A #5A18").normalizada, "Cra 12B # 5A-18");
   assert.equal(parsearDireccion("Carrera 12B Calle 5A #5A-18, barrio Santa María").normalizada, "Cra 12B # 5A-18, Barrio Santa María");
 });
+
+test("«Trav» es Transversal", async () => {
+  const { validarDireccion } = await import("../direccionColombia.js");
+  const r = validarDireccion("Trav 5g #48b-40 sur, Conjunto Molino Verde");
+  assert.equal(r.ok, true);
+  assert.match(r.normalizada, /^Transversal 5G # 48B-40 Sur/);
+});
