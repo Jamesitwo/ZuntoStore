@@ -2111,6 +2111,12 @@ export function crearManejador({
         json(res, ok ? 200 : 400, avisos.length === 1 && !Array.isArray(cuerpo) && !Array.isArray(cuerpo.data) ? resultados[0] : { ok, resultados });
         return;
       }
+      // POST /api/novedades/releer  { id }  vuelve a leer la orden en Dropi
+      if (req.method === "POST" && ruta === "/api/novedades/releer") {
+        const cuerpo = (await leerCuerpo(req)) ?? {};
+        json(res, 200, await novedades.releer(cuerpo.id));
+        return;
+      }
       if (req.method === "POST" && ruta === "/api/novedades/avisar") {
         const cuerpo = (await leerCuerpo(req)) ?? {};
         json(res, 200, await novedades.avisar(cuerpo.id));

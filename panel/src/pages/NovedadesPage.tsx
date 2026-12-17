@@ -34,6 +34,9 @@ interface Novedad extends NovedadSol {
   sugerida: { principal: Opcion | null; puntoDrop: Opcion | null };
   solucionadaEnDropi: boolean;
   pedidoLucid?: string;
+  pendienteDetalle?: boolean;
+  falla?: string;
+  reintentoDetalle?: string;
   aviso?: { ts: string; ok: boolean; texto: string; detalle?: string };
   estado: string;
   horas: number | null;
@@ -166,6 +169,20 @@ export function NovedadesPage() {
   useEffect(cargarPuntos, [cargarPuntos]);
 
   const [avisando, setAvisando] = useState<string | null>(null);
+  const [releyendo, setReleyendo] = useState<string | null>(null);
+  const releer = async (id: string) => {
+    setReleyendo(id);
+    try {
+      const x = await backend<{ ok: boolean; detalle?: string }>("/api/novedades/releer", { method: "POST", body: { id } });
+      if (x.ok) toast.success(x.detalle ?? "Listo");
+      else toast.error(x.detalle ?? "Dropi no devolvió la orden");
+      cargar();
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setReleyendo(null);
+    }
+  };
   const [marcadas, setMarcadas] = useState<Set<string>>(new Set());
   const eliminar = async (ids: string[]) => {
     if (!ids.length) return;
@@ -345,6 +362,15 @@ export function NovedadesPage() {
                           <strong>{TIPOS[n.tipo] ?? n.tipo}</strong>
                         </div>
                         <div className="small">{n.novedad}</div>
+                        {n.pendienteDetalle ? (
+                          <div className="banner warn small" style={{ marginTop: 6 }}>
+                            No se pudo leer esta orden en Dropi{n.falla ? `: ${n.falla}` : ""}. Se vuelve a intentar cada 30 min
+                            {n.reintentoDetalle ? ` (último: ${hace(n.reintentoDetalle)})` : ""}.{" "}
+                            <button className="btn secondary" disabled={releyendo === n.id} onClick={() => void releer(n.id)}>
+                              {releyendo === n.id ? "Leyendo…" : "Leer ya"}
+                            </button>
+                          </div>
+                        ) : null}
                         {n.aclaracion ? <div className="muted small">{n.aclaracion}</div> : null}
                       </td>
                       <td>

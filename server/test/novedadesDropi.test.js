@@ -141,3 +141,31 @@ test("eliminar novedades; un id que Dropi no reconoce no se guarda", async () =>
   assert.match(r.detalle, /no le pertenece/);
   assert.equal(n.lista().filas.length, 0);
 });
+
+test("aviso sin detalle de Dropi: no le escribe al cliente y se vuelve a leer después", async () => {
+  const ruta = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "nov-")), "n.json");
+  let sesion = false;
+  let t = Date.parse("2026-12-12T10:00:00-05:00");
+  const enviados = [];
+  const n = crearNovedadesDropi({
+    ruta,
+    log: {},
+    ahora: () => t,
+    obtenerSesion: async () => (sesion ? { ok: true, token: "t" } : { ok: false, detalle: "sin sesion" }),
+    fetchImpl: async () => new Response(JSON.stringify({ isSuccess: true, objects: { id: 22223333, phone: "573001112233", name: "Ana", history_new_orders: [{ id: 9, novedad: "Se visita, no se logra entrega", created_at: "2026-12-12 09:00:00", solution_list: [] }] } })),
+    enviarAviso: async (a) => (enviados.push(a), { ok: true }),
+    avisoAutomatico: () => true,
+  });
+  await n.recibir({ order_id: 22223333 });
+  assert.equal(enviados.length, 0, "sin teléfono no escribe");
+  assert.equal(n.lista().filas[0].falla, "sin sesion");
+  sesion = true;
+  t += 31 * 60000;
+  await n.trabajar();
+  const f = n.lista().filas[0];
+  assert.deepEqual([f.pendienteDetalle, f.cliente, f.tipo], [false, "Ana", "ausente"]);
+  await n.trabajar();
+  assert.equal(enviados.length, 1, "con el detalle ya le escribe (en la vuelta siguiente)");
+  await n.trabajar();
+  assert.equal(enviados.length, 1, "una sola vez");
+});

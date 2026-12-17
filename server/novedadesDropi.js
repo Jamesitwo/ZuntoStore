@@ -262,6 +262,7 @@ export function crearNovedadesDropi({ ruta, obtenerSesion, llamarEnNavegador = n
       det = j?.objects ?? null;
       // Dropi dice que la orden no existe o no es de esta cuenta: no se guarda
       if (j && j.isSuccess === false) {
+        if (previa) marcar(id, { falla: `Dropi: ${j.message || "no encontró la orden"}`, reintentoDetalle: new Date(ahora()).toISOString() });
         return { ok: false, id, detalle: `Dropi: ${j.message || "no encontró la orden"} (¿es el id de Dropi? si es el del pedido de LucidSales mándalo como pedido_id)` };
       }
       if (!det) falla = "Dropi no devolvió la orden";
@@ -283,19 +284,36 @@ export function crearNovedadesDropi({ ruta, obtenerSesion, llamarEnNavegador = n
     const fila = armarFila(id, { ...a, ...(det ?? {}) }, nov, previa, "aviso");
     if (pedido) fila.pedidoLucid = pedido;
     fila.pendienteDetalle = det ? false : true;
+    fila.reintentoDetalle = new Date(ahora()).toISOString();
     if (falla) fila.falla = falla;
     else delete fila.falla;
-    const nueva = !previa || previa.idNovedad !== fila.idNovedad || previa.estado === "cerrada";
+    // la misma novedad que llego sin detalle (id "aviso-...") y ahora se
+    // completo: no es nueva (no se le vuelve a escribir al cliente)
+    const completada = previa && String(previa.idNovedad ?? "").startsWith("aviso-") && det && previa.estado !== "cerrada";
+    const nueva = !completada && (!previa || previa.idNovedad !== fila.idNovedad || previa.estado === "cerrada");
     if (nueva) delete fila.aviso;
+    if (completada && !previa.aviso?.ok) fila.avisoPendiente = true;
     d.novedades[id] = fila;
     guardar(d);
-    // aviso al cliente por Lucid Bot (si esta encendido el aviso automatico)
-    if (nueva && enviarAviso && avisoAutomatico()) {
+    // aviso al cliente por Lucid Bot (si esta encendido el aviso automatico);
+    // sin el detalle de Dropi no hay telefono ni novedad: espera a tenerlo
+    const conDatos = Boolean(det) || Boolean(fila.telefono && fila.novedad && fila.novedad !== "(sin texto)");
+    if (nueva && conDatos && enviarAviso && avisoAutomatico()) {
       if (horaDeEscribir(ahora())) await avisar(id).catch(() => {});
       else marcar(id, { avisoPendiente: true });
     }
     log.log?.(`[novedades] aviso ${id}: ${fila.novedad}${falla ? ` (sin detalle: ${falla})` : ""}`);
     return { ok: true, id, ...(pedido ? { pedido } : {}), nueva, tipo: fila.tipo, completa: Boolean(det), ...(falla ? { detalle: falla } : {}) };
+  }
+
+  /** Vuelve a pedir a Dropi el detalle de una novedad que llego sin el. */
+  async function releer(id) {
+    const k = String(id ?? "").replace(/\D/g, "");
+    const n = leer().novedades[k];
+    if (!n) return { ok: false, detalle: "No está en novedades" };
+    const r = await recibir({ order_id: k });
+    const f = leer().novedades[k];
+    return r.ok && f && !f.pendienteDetalle ? { ok: true, detalle: "Se leyó la orden en Dropi" } : { ok: false, detalle: r.detalle ?? f?.falla ?? "Dropi no devolvió la orden" };
   }
 
   /** Le escribe al cliente con la plantilla de novedades. -> { ok, detalle? } */
@@ -494,6 +512,11 @@ export function crearNovedadesDropi({ ruta, obtenerSesion, llamarEnNavegador = n
         if (["cerrada", "solucionada"].includes(n.estado)) continue;
         const k = n.id;
         try {
+          // 0. llego sin el detalle de Dropi: se vuelve a pedir cada 30 min
+          if (n.pendienteDetalle) {
+            if (!n.reintentoDetalle || t - Date.parse(n.reintentoDetalle) >= 30 * 60000) await releer(k);
+            continue;
+          }
           // 1. aviso que llego de noche
           if (n.avisoPendiente && enHora && avisoAutomatico()) {
             marcar(k, { avisoPendiente: false });
@@ -638,6 +661,7 @@ export function crearNovedadesDropi({ ruta, obtenerSesion, llamarEnNavegador = n
     sincronizar,
     recibir,
     avisar,
+    releer,
     eliminar,
     cerrar,
     lista,
