@@ -524,7 +524,7 @@ export function crearDropiNavegador(config = {}) {
    * Espera la ficha del producto: el boton "Enviar al cliente", o lo que
    * aparezca en su lugar. Dropi es una SPA: el salto al login (sesion vencida)
    * o un captcha pueden llegar segundos DESPUES de cargar la pagina.
-   * -> { ok } | { login } | { captcha } | { motivo, url, titulo, texto }
+   * -> { ok } | { login } | { captcha } | { noDisponible, url } | { motivo, url, titulo, texto }
    */
   async function esperarFicha(p, timeoutMs) {
     const boton = p.locator('[data-cy="send-to-client-button"]');
@@ -533,6 +533,11 @@ export function crearDropiNavegador(config = {}) {
       if (await boton.isVisible().catch(() => false)) return { ok: true };
       if (await enLogin(p)) return { login: true };
       if (await hayCaptcha(p)) return { captcha: true };
+      // «Página no disponible: el producto que buscas no existe, ha sido
+      // eliminado...»: Dropi lo muestra unos segundos y luego manda al
+      // catalogo (/dashboard/search). Pasa cuando el producto se agota o lo
+      // quitan: se trata como agotado (no gasta intentos)
+      if (await productoNoDisponible(p)) return { noDisponible: true, url: p.url() };
       await p.waitForTimeout(500);
     }
     const url = p.url();
@@ -551,6 +556,14 @@ export function crearDropiNavegador(config = {}) {
     else if (/no (existe|encontr)|not found|404/i.test(plano)) motivo = "Dropi dice que el producto no existe (revisa el dropiLink del sheet)";
     else if (plano.length < 40) motivo = "la ficha de Dropi no terminó de cargar (página en blanco)";
     return { motivo, url, titulo, texto: plano.slice(0, 200) };
+  }
+
+  /** ¿Dropi muestra «Página no disponible» (producto agotado, eliminado o sin permiso)? */
+  async function productoNoDisponible(p) {
+    const t = await p
+      .evaluate(() => (document.body ? document.body.innerText.slice(0, 4000) : ""))
+      .catch(() => "");
+    return /p[aá]gina no disponible/i.test(t) && /producto que buscas no existe|ha sido eliminado|permisos suficientes/i.test(t);
   }
 
   /**
@@ -2089,7 +2102,7 @@ export function crearDropiNavegador(config = {}) {
       let ficha = await esperarFicha(p, lento);
       // Dropi a veces redirige al cargar (p. ej. a /dashboard/search con una
       // sesion recien restablecida): se intenta abrir el producto una vez mas
-      if (!ficha.ok && !ficha.login && !ficha.captcha && !/product-details/i.test(p.url())) {
+      if (!ficha.ok && !ficha.login && !ficha.captcha && !ficha.noDisponible && !/product-details/i.test(p.url())) {
         await p.goto(datos.productoUrl, { waitUntil: "domcontentloaded" });
         ficha = await esperarFicha(p, lento);
       }
@@ -2102,6 +2115,19 @@ export function crearDropiNavegador(config = {}) {
         };
       }
       if (ficha.captcha) return { ok: false, requiereCaptcha: true, detalle: "captcha en la pagina" };
+      // abrio el producto dos veces y las dos termino en el catalogo
+      // (/dashboard/search): es lo que hace Dropi tras «Página no disponible»
+      if (!ficha.ok && !ficha.login && !ficha.captcha && /\/dashboard\/search\b/i.test(ficha.url ?? "")) ficha = { noDisponible: true, url: ficha.url };
+      if (ficha.noDisponible) {
+        return {
+          ok: false,
+          creado: false,
+          sinStock: true,
+          productoUrl: datos.productoUrl,
+          stockDropi: "Página no disponible",
+          detalle: `Dropi muestra «Página no disponible» para el producto (suele ser porque se agotó o lo quitaron del catálogo): queda en productos agotados. Se puede reintentar cuando vuelva o cambiar el link en el sheet. Link: ${datos.productoUrl}`,
+        };
+      }
       if (!ficha.ok) {
         return {
           ok: false,
