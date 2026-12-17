@@ -5869,3 +5869,6 @@ tr.fila-tienda-nueva > td:first-child { box-shadow: inset 3px 0 0 #cbb596; }
 .novedad-form { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--border, #e5e7eb); border-radius: 8px; }
 .agotado-cancelar { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; padding: 10px; border: 1px dashed #fecaca; border-radius: 8px; background: #fff; }
 .agotado-cancelar .agotado-pedido { cursor: pointer; }
+.mapa-oficinas { margin-top: 6px; }
+.mapa-oficinas-caja { width: 100%; border-radius: 10px; overflow: hidden; border: 1px solid var(--border, #e5e7eb); z-index: 0; position: relative; }
+.mapa-oficinas-caja .leaflet-popup-content { font-size: 13px; line-height: 1.4; }

@@ -6,6 +6,7 @@ import {
   type OficinasInter,
 } from "../api/endpoints";
 import { errMsg } from "../api/client";
+import { MapaOficinas, type PuntoMapa } from "./MapaOficinas";
 
 /**
  * Tarjeta "Oficina Inter Rapidísimo" del detalle del pedido.
@@ -71,6 +72,9 @@ export function BloqueOficinaInter({
   const [error, setError] = useState<{ msg: string; status?: number } | null>(null);
   const [filtro, setFiltro] = useState("");
   const [abierta, setAbierta] = useState<string | null>(null);
+  // mapa de las oficinas (se abre por defecto si hay coordenadas)
+  const [verMapa, setVerMapa] = useState(true);
+  const [enMapa, setEnMapa] = useState<string | null>(null);
   const intentos = useRef(0);
 
   // si no hay departamento (pedido del exterior / sin ubicar) no se muestra nada
@@ -150,6 +154,23 @@ export function BloqueOficinaInter({
       .join(", ");
 
   const usar = (o: OficinaEnListado) => onUsarDireccion?.(direccionDeOficina(o));
+
+  const claveDe = (o: OficinaEnListado, i: number) => String(o.id ?? `of-${i}`);
+  const puntosMapa: PuntoMapa[] = lista
+    .map((o, i) => ({ o, i, lat: Number(o.lat), lng: Number(o.lng) }))
+    .filter(({ o }) => o.lat != null && o.lng != null)
+    .map(({ o, i, lat, lng }) => ({
+      id: claveDe(o, i),
+      lat,
+      lng,
+      titulo: o.nombre?.trim() || "Oficina",
+      detalle: [o.direccion, o.barrio, o.distancia != null ? `${o.distancia} km` : ""].filter(Boolean).join(" · "),
+      destacado: direccionDeOficina(o) === direccionActual,
+    }));
+  const usarPorClave = (k: string) => {
+    const i = lista.findIndex((o, j) => claveDe(o, j) === k);
+    if (i >= 0) usar(lista[i]);
+  };
 
   return (
     <section className="card oficina-inter">
@@ -241,6 +262,21 @@ export function BloqueOficinaInter({
                 )}
               </div>
 
+              {puntosMapa.length ? (
+                <div style={{ margin: "8px 0" }}>
+                  <button type="button" className="btn sm ghost" onClick={() => setVerMapa(!verMapa)}>
+                    {verMapa ? "Ocultar mapa" : `🗺 Ver en el mapa (${puntosMapa.length})`}
+                  </button>
+                  {verMapa ? (
+                    <MapaOficinas
+                      puntos={puntosMapa}
+                      seleccionado={enMapa}
+                      onElegir={onUsarDireccion ? usarPorClave : undefined}
+                    />
+                  ) : null}
+                </div>
+              ) : null}
+
               <ul className="list ofi-lista">
                 {filtradas.map((o, i) => {
                   const dir = direccionDeOficina(o);
@@ -281,9 +317,14 @@ export function BloqueOficinaInter({
                               {t.visible}
                             </a>
                           ))}
+                          {mapa && verMapa && (
+                            <button className="btn sm ghost" onClick={() => setEnMapa(clave)} title="Mostrarla en el mapa de arriba">
+                              📍 En el mapa
+                            </button>
+                          )}
                           {mapa && (
                             <a href={mapa} target="_blank" rel="noreferrer">
-                              Ver en el mapa
+                              Google Maps
                             </a>
                           )}
                           {hoy && <span>Hoy {hoy}</span>}
