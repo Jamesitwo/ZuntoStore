@@ -32,6 +32,21 @@ function cargarLeaflet(): Promise<any> {
   return cargaLeaflet;
 }
 
+/**
+ * Coordenadas dentro de Colombia: Inter trae algunas oficinas con 0,0 o con
+ * la latitud y la longitud al reves (-76.5, 3.3). Se corrigen las volteadas;
+ * las que no caen en Colombia se descartan. -> [lat, lng] | null
+ */
+export function coordenadaColombia(lat: unknown, lng: unknown): [number, number] | null {
+  const a = Number(lat);
+  const b = Number(lng);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || (a === 0 && b === 0)) return null;
+  const dentro = (la: number, lo: number) => la > -4.5 && la < 13.5 && lo > -82 && lo < -66.5;
+  if (dentro(a, b)) return [a, b];
+  if (dentro(b, a)) return [b, a];
+  return null;
+}
+
 export interface PuntoMapa {
   id: string;
   lat: number;
@@ -97,7 +112,12 @@ export function MapaOficinas({
     if (!L || !mapa.current || !capa.current) return;
     capa.current.clearLayers();
     marcadores.current.clear();
-    const validos = puntos.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng) && (p.lat !== 0 || p.lng !== 0));
+    const validos = puntos
+      .map((p) => {
+        const c = coordenadaColombia(p.lat, p.lng);
+        return c ? { ...p, lat: c[0], lng: c[1] } : null;
+      })
+      .filter((p): p is PuntoMapa => p !== null);
     for (const p of validos) {
       const m = L.circleMarker([p.lat, p.lng], {
         radius: p.destacado ? 10 : 8,
@@ -135,12 +155,12 @@ export function MapaOficinas({
     }
   }, [seleccionado]);
 
-  const sinCoordenadas = puntos.filter((p) => !Number.isFinite(p.lat) || !Number.isFinite(p.lng)).length;
+  const sinCoordenadas = puntos.filter((p) => !coordenadaColombia(p.lat, p.lng)).length;
   return (
     <div className="mapa-oficinas">
       {error ? <p className="banner warn small">{error}</p> : null}
       <div ref={caja} style={{ height: alto }} className="mapa-oficinas-caja" />
-      {sinCoordenadas ? <p className="muted small">{sinCoordenadas} oficina(s) sin coordenadas no aparecen en el mapa.</p> : null}
+      {sinCoordenadas ? <p className="muted small">{sinCoordenadas} oficina(s) sin ubicación válida no aparecen en el mapa.</p> : null}
     </div>
   );
 }

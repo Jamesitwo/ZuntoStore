@@ -6,7 +6,7 @@ import {
   type OficinasInter,
 } from "../api/endpoints";
 import { errMsg } from "../api/client";
-import { MapaOficinas, type PuntoMapa } from "./MapaOficinas";
+import { MapaOficinas, coordenadaColombia, type PuntoMapa } from "./MapaOficinas";
 
 /**
  * Tarjeta "Oficina Inter Rapidísimo" del detalle del pedido.
@@ -158,7 +158,6 @@ export function BloqueOficinaInter({
   const claveDe = (o: OficinaEnListado, i: number) => String(o.id ?? `of-${i}`);
   const puntosMapa: PuntoMapa[] = lista
     .map((o, i) => ({ o, i, lat: Number(o.lat), lng: Number(o.lng) }))
-    .filter(({ o }) => o.lat != null && o.lng != null)
     .map(({ o, i, lat, lng }) => ({
       id: claveDe(o, i),
       lat,
@@ -265,7 +264,7 @@ export function BloqueOficinaInter({
               {puntosMapa.length ? (
                 <div style={{ margin: "8px 0" }}>
                   <button type="button" className="btn sm ghost" onClick={() => setVerMapa(!verMapa)}>
-                    {verMapa ? "Ocultar mapa" : `🗺 Ver en el mapa (${puntosMapa.length})`}
+                    {verMapa ? "Ocultar mapa" : `🗺 Ver en el mapa (${puntosMapa.filter((p) => coordenadaColombia(p.lat, p.lng)).length})`}
                   </button>
                   {verMapa ? (
                     <MapaOficinas
@@ -283,10 +282,8 @@ export function BloqueOficinaInter({
                   // identidad estable de la fila: no depende del filtro
                   const clave = String(o.id ?? `of-${i}`);
                   const esActual = dir === direccionActual;
-                  const mapa =
-                    o.lat != null && o.lng != null
-                      ? `https://www.google.com/maps/search/?api=1&query=${o.lat},${o.lng}`
-                      : null;
+                  const coord = coordenadaColombia(o.lat, o.lng);
+                  const mapa = coord ? `https://www.google.com/maps/search/?api=1&query=${coord[0]},${coord[1]}` : null;
                   const tels = [o.telefono1, o.telefono2]
                     .map((t) => telInter(t))
                     .filter(Boolean) as Array<{ href: string; visible: string }>;
