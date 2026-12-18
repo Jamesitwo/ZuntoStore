@@ -87,9 +87,13 @@ export function MapaOficinas({
       .then((L) => {
         if (!vivo || !caja.current || mapa.current) return;
         mapa.current = L.map(caja.current, { scrollWheelZoom: false });
-        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        // teselas de CARTO (datos de OpenStreetMap): los servidores de OSM
+        // bloquean a las apps que no mandan Referer (el panel no lo manda)
+        L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
           maxZoom: 19,
-          attribution: "© OpenStreetMap",
+          subdomains: "abcd",
+          referrerPolicy: "strict-origin-when-cross-origin",
+          attribution: "© OpenStreetMap · © CARTO",
         }).addTo(mapa.current);
         capa.current = L.layerGroup().addTo(mapa.current);
         // el boton del globo: se escucha en la caja (el popup es HTML)
