@@ -87,13 +87,13 @@ export function MapaOficinas({
       .then((L) => {
         if (!vivo || !caja.current || mapa.current) return;
         mapa.current = L.map(caja.current, { scrollWheelZoom: false });
-        // teselas de CARTO (datos de OpenStreetMap): los servidores de OSM
-        // bloquean a las apps que no mandan Referer (el panel no lo manda)
-        L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
+        // OpenStreetMap exige el Referer en cada tesela (sin el, las bloquea
+        // con «Access blocked»); el panel va con no-referrer, asi que se pide
+        // aqui explicitamente
+        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
           maxZoom: 19,
-          subdomains: "abcd",
           referrerPolicy: "strict-origin-when-cross-origin",
-          attribution: "© OpenStreetMap · © CARTO",
+          attribution: "© OpenStreetMap",
         }).addTo(mapa.current);
         capa.current = L.layerGroup().addTo(mapa.current);
         // el boton del globo: se escucha en la caja (el popup es HTML)

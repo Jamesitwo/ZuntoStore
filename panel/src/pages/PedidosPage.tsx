@@ -24,6 +24,7 @@ import { useInboxBot } from "../lib/botInbox";
 import { useEtiquetas } from "../lib/etiquetas";
 import { useTiendaDePedido } from "../lib/tiendaPedido";
 import { variosProductos } from "../lib/productosDePedido";
+import { CambiosPrecio } from "../components/CambiosPrecio";
 import {
   ChipsDeEtiquetas,
   GestorEtiquetas,
@@ -812,6 +813,8 @@ export function PedidosPage() {
           </>
         }
       />
+      {/* cambios de precio en Dropi de los productos que vendemos (solo si hay) */}
+      <CambiosPrecio compacto />
       <AvisoEntregas lista={programados.lista} />
 
       <form className="toolbar" onSubmit={(e) => e.preventDefault()}>
