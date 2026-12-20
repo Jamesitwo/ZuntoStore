@@ -528,18 +528,30 @@ export function crearDropiNavegador(config = {}) {
    * o un captcha pueden llegar segundos DESPUES de cargar la pagina.
    * -> { ok } | { login } | { captcha } | { noDisponible, url } | { motivo, url, titulo, texto }
    */
-  async function esperarFicha(p, timeoutMs) {
+  async function esperarFicha(p, timeoutMs, { url: urlProducto = null } = {}) {
     const boton = p.locator('[data-cy="send-to-client-button"]');
-    const fin = Date.now() + timeoutMs;
+    let fin = Date.now() + timeoutMs;
+    let recargas = 0;
     while (Date.now() < fin) {
       if (await boton.isVisible().catch(() => false)) return { ok: true };
       if (await enLogin(p)) return { login: true };
       if (await hayCaptcha(p)) return { captcha: true };
       // «Página no disponible: el producto que buscas no existe, ha sido
-      // eliminado...»: Dropi lo muestra unos segundos y luego manda al
-      // catalogo (/dashboard/search). Pasa cuando el producto se agota o lo
-      // quitan: se trata como agotado (no gasta intentos)
-      if (await productoNoDisponible(p)) return { noDisponible: true, url: p.url() };
+      // eliminado...». OJO: Dropi tambien lo muestra cuando el catalogo aun
+      // no termina de cargar («El catálogo completo de productos estará
+      // disponible en 9 segundos») o al abrir muchas fichas seguidas: se
+      // espera esa cuenta y se abre el producto otra vez (hasta 2 veces).
+      // Solo si sigue igual se trata como agotado / no disponible.
+      const nd = await productoNoDisponible(p);
+      if (nd) {
+        if (!urlProducto || recargas >= 2) return { noDisponible: true, url: p.url() };
+        recargas++;
+        const seg = Math.min(30, Math.max(4, Number(nd.segundos) || 8));
+        await p.waitForTimeout((seg + 2) * 1000);
+        await p.goto(urlProducto, { waitUntil: "domcontentloaded" }).catch(() => {});
+        fin = Math.max(fin, Date.now() + Math.min(timeoutMs, 20000));
+        continue;
+      }
       await p.waitForTimeout(500);
     }
     const url = p.url();
@@ -565,7 +577,9 @@ export function crearDropiNavegador(config = {}) {
     const t = await p
       .evaluate(() => (document.body ? document.body.innerText.slice(0, 4000) : ""))
       .catch(() => "");
-    return /p[aá]gina no disponible/i.test(t) && /producto que buscas no existe|ha sido eliminado|permisos suficientes/i.test(t);
+    if (!(/p[aá]gina no disponible/i.test(t) && /producto que buscas no existe|ha sido eliminado|permisos suficientes/i.test(t))) return null;
+    const m = t.match(/disponible en\s+(\d+)\s+segundo/i);
+    return { segundos: m ? Number(m[1]) : null };
   }
 
   /**
@@ -1746,10 +1760,13 @@ export function crearDropiNavegador(config = {}) {
       const salida = [];
       try {
         const p = await asegurar();
-        for (const url of urls) {
+        for (const [n, url] of urls.entries()) {
           try {
+            // una pausa entre fichas: abrir muchas seguidas hace que Dropi
+            // responda «Página no disponible» aunque el producto exista
+            if (n) await p.waitForTimeout(1500);
             await p.goto(url, { waitUntil: "domcontentloaded" });
-            const ficha = await esperarFicha(p, Math.min(lento, 25000));
+            const ficha = await esperarFicha(p, Math.min(lento, 25000), { url });
             if (ficha.login) return { ok: false, requiereLogin: true, detalle: "La sesión de Dropi del servidor venció", leidas: salida };
             if (ficha.captcha) return { ok: false, requiereCaptcha: true, detalle: "Dropi mostró un captcha", leidas: salida };
             if (ficha.noDisponible || (!ficha.ok && /\/dashboard\/search\b/i.test(ficha.url ?? ""))) {
@@ -1913,7 +1930,7 @@ export function crearDropiNavegador(config = {}) {
         await this.cerrar();
         const p = await asegurar();
         await p.goto(url, { waitUntil: "domcontentloaded" });
-        const ficha = await esperarFicha(p, lento);
+        const ficha = await esperarFicha(p, lento, { url });
         if (ficha.login) return { ok: false, requiereLogin: true, detalle: "La sesión de Dropi del servidor venció: vuelve a conectarla en Ajustes." };
         if (ficha.captcha) return { ok: false, detalle: "Dropi mostró un captcha al abrir el producto." };
         if (!ficha.ok) return { ok: false, detalle: `No se pudo abrir el producto: ${ficha.motivo}` };
@@ -2165,12 +2182,12 @@ export function crearDropiNavegador(config = {}) {
       }
 
       // 2) "Enviar al cliente" de la ficha -> abre el formulario Crear Orden
-      let ficha = await esperarFicha(p, lento);
+      let ficha = await esperarFicha(p, lento, { url: datos.productoUrl });
       // Dropi a veces redirige al cargar (p. ej. a /dashboard/search con una
       // sesion recien restablecida): se intenta abrir el producto una vez mas
       if (!ficha.ok && !ficha.login && !ficha.captcha && !ficha.noDisponible && !/product-details/i.test(p.url())) {
         await p.goto(datos.productoUrl, { waitUntil: "domcontentloaded" });
-        ficha = await esperarFicha(p, lento);
+        ficha = await esperarFicha(p, lento, { url: datos.productoUrl });
       }
       p.off("response", verRespuesta);
       if (ficha.login) {
