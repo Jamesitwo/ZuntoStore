@@ -536,3 +536,13 @@ test("«Trav» es Transversal", async () => {
   assert.equal(r.ok, true);
   assert.match(r.normalizada, /^Transversal 5G # 48B-40 Sur/);
 });
+
+test("«C18A» es Calle 18A (la C sola pegada al número es Calle)", async () => {
+  const { validarDireccion } = await import("../direccionColombia.js");
+  assert.equal(validarDireccion("C18A # 8-67, Barrio La Paz").normalizada, "Calle 18A # 8-67, Barrio La Paz");
+  assert.equal(validarDireccion("C 18A #8-67").normalizada, "Calle 18A # 8-67");
+  assert.equal(validarDireccion("K18 # 5-20").normalizada, "Cra 18 # 5-20");
+  // la letra de una torre o manzana no se vuelve calle
+  assert.equal(validarDireccion("Torre C1 Apto 302, Calle 3 # 4-5").ok, true);
+  assert.match(validarDireccion("Torre C1 Apto 302, Calle 3 # 4-5").normalizada, /^Calle 3 # 4-5/);
+});

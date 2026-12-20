@@ -144,6 +144,7 @@ export function crearManejador({
   // cambios de precio en Dropi de los productos que vendemos (crearAlertasPrecio)
   alertasPrecio = null,
   novedades = null,
+  stockProductos = null,
   // segunda tienda en otro Lucid Bot (crearBotsTienda)
   botsTienda = null,
   // archivos publicos subidos desde el panel (crearArchivosPublicos)
@@ -2086,6 +2087,31 @@ export function crearManejador({
         return;
       }
       throw new ErrorApi(404, "Ruta del catálogo no encontrada");
+    }
+
+    // ---- stock de todos los productos (abre la ficha de cada uno en Dropi) ----
+    // GET  /api/stock/productos          resultado y avance
+    // POST /api/stock/productos/iniciar  arranca (en segundo plano)
+    // POST /api/stock/productos/parar
+    if (ruta === "/api/stock/productos" || ruta.startsWith("/api/stock/productos/")) {
+      autorizar(req);
+      if (!stockProductos) throw new ErrorApi(503, "La lectura de stock no está disponible");
+      if (req.method === "GET" && ruta === "/api/stock/productos") {
+        json(res, 200, stockProductos.estado());
+        return;
+      }
+      if (req.method === "POST" && ruta === "/api/stock/productos/iniciar") {
+        try {
+          json(res, 200, await stockProductos.iniciar({ quien: usuarioDe(req) ?? "" }));
+        } catch (e) {
+          json(res, 200, { ok: false, detalle: e?.message ?? String(e) });
+        }
+        return;
+      }
+      if (req.method === "POST" && ruta === "/api/stock/productos/parar") {
+        json(res, 200, stockProductos.parar());
+        return;
+      }
     }
 
     // ---- novedades de Dropi ----

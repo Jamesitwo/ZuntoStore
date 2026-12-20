@@ -35,7 +35,8 @@ const TIPOS = [
   [/^(avenida\s+calle|av\.?\s*(cl|cll|calle)|ac)\b/, "Av. Calle"],
   // tambien como lo escriben los clientes: "Krra", "Karrera", "Carera"...
   [/^(carrera|cra|kra|kr|cr|carr|crr|car|krra|krr|crra|karrera|karera|carera|carreara|carrrera|krera|kerera|kerrera|crera|carrea|carrra|karrea|k(?=\s*\d|$))\b/, "Cra"],
-  [/^(calle|cll|cl|call|clle|cale|kalle|kll)\b/, "Calle"],
+  // "C18A", "C 18A #8-67": la C sola pegada a un numero es Calle (como la K es Carrera)
+  [/^(calle|cll|cl|call|clle|cale|kalle|kll|c(?=\s*\d|$))\b/, "Calle"],
   [/^(diagonal|diag|dg|dgl|diagnal)\b/, "Diagonal"],
   [/^(transversal|transv|trans|tv|tr|tranv|tranversal|trv|trav|travs|trasv|trasversal|trasv|trasnversal|tranversa|transversa|trasversa|trasbersal|transbersal|tranbersal)\b/, "Transversal"],
   [/^(circular|circ|cq|cir)\b/, "Circular"],
@@ -135,6 +136,13 @@ export function reescribirCruceConVia(direccion) {
  */
 export function parsearDireccion(direccion) {
   direccion = reescribirCruceConVia(reescribirEsquinaConPlaca(direccion));
+  // tipo de via pegado al numero: "C18A # 8-67" = "C 18A # 8-67", "Cra18 #5-20"
+  // (una C o K sola despues de un numero es la letra de la via: "Calle 11 C9-33")
+  direccion = String(direccion ?? "").replace(
+    /(^|[\s,])(c|k|cl|cll|calle|cr|cra|kr|kra|carrera|dg|diag|diagonal|tv|trans|transv|transversal)\.?(\d)/gi,
+    (todo, antes, tipo, dig, pos, texto) =>
+      tipo.length === 1 && /\d[a-z]?\s*$/i.test(texto.slice(0, pos + antes.length)) ? todo : `${antes}${tipo} ${dig}`,
+  );
   // La calle puede no estar al principio ("Etapa Tres, Calle KR 5 No. 19-105"):
   // se busca desde cada tipo de via y lo que va antes pasa al final (barrio,
   // etapa...). Con dos tipos seguidos que no forman uno compuesto ("Calle KR

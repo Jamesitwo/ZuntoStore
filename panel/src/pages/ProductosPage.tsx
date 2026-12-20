@@ -6,6 +6,7 @@ import { productos } from "../api/endpoints";
 import { ErrorBanner, JsonTable, JsonView, PageHeader, Spinner } from "../components/ui";
 import { ProductosAgotados } from "../components/ProductosAgotados";
 import { CambiosPrecio } from "../components/CambiosPrecio";
+import { StockProductos } from "../components/StockProductos";
 import { JsonPost as JsonPostEditor } from "../components/JsonPost";
 import { ListaProductos } from "../components/ListaProductos";
 import { ImportarDropi } from "../components/ImportarDropi";
@@ -106,6 +107,7 @@ export function ProductosPage() {
       />
       <CambiosPrecio compacto />
       <ProductosAgotados compacto />
+      <StockProductos />
 
       <ErrorBanner error={error} />
 

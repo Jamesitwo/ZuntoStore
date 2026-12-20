@@ -87,6 +87,7 @@ export function crearServidorCuentas({ config, registro, crearServicios, comunes
       catalogo: servicios.catalogo,
       alertasPrecio: servicios.alertasPrecio,
       novedades: servicios.novedades,
+      stockProductos: servicios.stockProductos,
       archivos: comunes.archivos ?? null,
       botsTienda: servicios.botsTienda,
       auditoria: servicios.auditoria,

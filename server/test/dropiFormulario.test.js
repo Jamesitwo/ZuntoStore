@@ -868,6 +868,12 @@ test("San Carlos Guaroa en Dropi es San Carlos De Guaroa", () => {
   assert.equal(coincideUbicacion("San Carlos", variantesUbicacion("San Carlos Guaroa"), "Meta"), false);
 });
 
+test("Ecopetrol Cicuco en Dropi es Cicuco", () => {
+  assert.equal(coincideUbicacion("Cicuco", variantesUbicacion("Ecopetrol Cicuco"), "Bolívar"), true);
+  assert.equal(coincideUbicacion("Cicuco", variantesUbicacion("Cicuco"), "Bolívar"), true);
+  assert.equal(coincideUbicacion("Mompox", variantesUbicacion("Ecopetrol Cicuco"), "Bolívar"), false);
+});
+
 test("Armenia Mantequilla (Antioquia) en Dropi es ARMENIA", () => {
   assert.equal(coincideUbicacion("ARMENIA", variantesUbicacion("Armenia Mantequilla"), "Antioquia"), true);
   assert.equal(coincideUbicacion("ARMENIA", variantesUbicacion("Armenia"), "Quindío"), true);

@@ -29,6 +29,7 @@ import { crearCatalogoDropi } from "./catalogoDropi.js";
 import { crearAlertasPrecio } from "./alertasPrecio.js";
 import { crearDropiOrdenes } from "./dropiOrdenes.js";
 import { crearNovedadesDropi } from "./novedadesDropi.js";
+import { crearStockProductos } from "./stockProductos.js";
 import { crearBotsTienda } from "./botsTienda.js";
 
 /**
@@ -185,6 +186,13 @@ export function crearServiciosCuenta({ cuenta, config, inter, turnoDropi = null 
   });
   // novedades de Dropi (ordenes en NOVEDAD): llegan por aviso (POST
   // /api/novedades/aviso) o con el boton "Traer ahora" del panel
+  // stock de todos los productos del sheet, abriendo la ficha de cada uno
+  const stockProductos = crearStockProductos({
+    ruta: path.join(config.CATALOGO_DIR, "stock-productos.json"),
+    productosDropi,
+    leerFichas: (urls) =>
+      turnoDropi ? turnoDropi(cuenta.id, navPropio, () => navPropio.leerFichasProductos(urls)) : navPropio.leerFichasProductos(urls),
+  });
   const novedades = crearNovedadesDropi({
     ruta: path.join(config.CATALOGO_DIR, "novedades.json"),
     obtenerSesion: () =>
@@ -240,6 +248,7 @@ export function crearServiciosCuenta({ cuenta, config, inter, turnoDropi = null 
     catalogo,
     alertasPrecio,
     novedades,
+    stockProductos,
     botsTienda,
     /** Arranca los trabajos automaticos (cada uno mira si esta encendido). */
     arrancar() {

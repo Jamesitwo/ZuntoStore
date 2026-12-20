@@ -5872,3 +5872,6 @@ tr.fila-tienda-nueva > td:first-child { box-shadow: inset 3px 0 0 #cbb596; }
 .mapa-oficinas { margin-top: 6px; }
 .mapa-oficinas-caja { width: 100%; border-radius: 10px; overflow: hidden; border: 1px solid var(--border, #e5e7eb); z-index: 0; position: relative; }
 .mapa-oficinas-caja .leaflet-popup-content { font-size: 13px; line-height: 1.4; }
+.stock-progreso .barra { height: 8px; border-radius: 6px; background: #f1f5f9; overflow: hidden; margin-top: 6px; }
+.stock-progreso .barra > div { height: 100%; background: #f97316; transition: width .4s; }
+.stock-productos tr.stock-agotado td { background: #fef2f2; }

@@ -231,6 +231,8 @@ const EQUIVALENTES_UBICACION = [
   ],
   // San Carlos de Guaroa (Meta): el cliente escribe "San Carlos Guaroa"
   ["san carlos de guaroa", "san carlos guaroa", "guaroa"],
+  // Cicuco (Bolívar): LucidSales lo trae como "Ecopetrol Cicuco"
+  ["cicuco", "ecopetrol cicuco", "cicuco ecopetrol"],
 ];
 
 /** Apellido para el formulario de Dropi: si no hay, el nombre otra vez. */
@@ -1723,6 +1725,70 @@ export function crearDropiNavegador(config = {}) {
         return { ok: true, token, pais };
       } catch (e) {
         return { ok: false, detalle: `No se pudo leer la sesión de Dropi: ${e?.message ?? e}` };
+      } finally {
+        if (!abierto) await this.cerrar().catch(() => {});
+        subidaEnCurso = false;
+      }
+    },
+
+    /**
+     * Abre la ficha de cada producto (su dropiLink) y lee lo que muestra:
+     * stock, stock privado y precio del proveedor. Un lote corto por turno
+     * (deja subir pedidos entre lote y lote). Se detiene si Dropi pide
+     * iniciar sesion o muestra un captcha.
+     * urls -> [{ url, ok, stock, stockTexto, privado, precio, agotado, noDisponible, motivo }]
+     * | { ok:false, ocupado | requiereLogin | requiereCaptcha, detalle }
+     */
+    async leerFichasProductos(urls = []) {
+      if (subidaEnCurso) return { ok: false, ocupado: true, detalle: "Dropi está ocupado subiendo un pedido." };
+      const abierto = Boolean(pagina && !pagina.isClosed());
+      subidaEnCurso = true;
+      const salida = [];
+      try {
+        const p = await asegurar();
+        for (const url of urls) {
+          try {
+            await p.goto(url, { waitUntil: "domcontentloaded" });
+            const ficha = await esperarFicha(p, Math.min(lento, 25000));
+            if (ficha.login) return { ok: false, requiereLogin: true, detalle: "La sesión de Dropi del servidor venció", leidas: salida };
+            if (ficha.captcha) return { ok: false, requiereCaptcha: true, detalle: "Dropi mostró un captcha", leidas: salida };
+            if (ficha.noDisponible || (!ficha.ok && /\/dashboard\/search\b/i.test(ficha.url ?? ""))) {
+              salida.push({ url, ok: true, noDisponible: true, agotado: true, stock: 0, stockTexto: "Página no disponible" });
+              continue;
+            }
+            if (!ficha.ok) {
+              salida.push({ url, ok: false, motivo: ficha.motivo ?? "no cargó la ficha" });
+              continue;
+            }
+            await p.waitForTimeout(600);
+            const texto = async (cy) => (await p.locator(`[data-cy="${cy}"]`).first().innerText({ timeout: 2500 }).catch(() => "")).replace(/\s+/g, " ").trim();
+            const stockTexto = await texto("product-info-stock");
+            const privado = await texto("product-info-private-stock");
+            const precio = montoDeTexto(await texto("product-info-price"));
+            const numero = (t) => {
+              const m = String(t).replace(/\./g, "").match(/(\d+)/);
+              return m ? Number(m[1]) : null;
+            };
+            let stock = /agotad|sin stock/i.test(stockTexto) ? 0 : numero(stockTexto);
+            const deshabilitado = await p.locator('[data-cy="send-to-client-button"]').isDisabled().catch(() => false);
+            const agotado = stock === 0 || (deshabilitado && (!stockTexto || /:\s*0\b/.test(privado)));
+            if (agotado && stock === null) stock = 0;
+            salida.push({
+              url,
+              ok: true,
+              stock,
+              stockTexto: stockTexto || null,
+              privado: privado ? numero(privado) : null,
+              precio: precio > 0 ? precio : null,
+              agotado,
+            });
+          } catch (e) {
+            salida.push({ url, ok: false, motivo: String(e?.message ?? e).slice(0, 160) });
+          }
+        }
+        return { ok: true, leidas: salida };
+      } catch (e) {
+        return { ok: false, detalle: `No se pudo abrir Dropi: ${e?.message ?? e}`, leidas: salida };
       } finally {
         if (!abierto) await this.cerrar().catch(() => {});
         subidaEnCurso = false;
