@@ -2255,8 +2255,12 @@ export function crearManejador({
         return;
       }
       // volver a subir pedidos que se cancelaron en Dropi
+      if (Array.isArray(cuerpo?.revisarResubir)) {
+        json(res, 200, await subida.revisarResubida(cuerpo.revisarResubir));
+        return;
+      }
       if (Array.isArray(cuerpo?.resubir)) {
-        const r = subida.resubir(cuerpo.resubir, { confirmoCancelados: cuerpo?.confirmoCancelados === true, quien: usuarioDe(req) ?? "" });
+        const r = subida.resubir(cuerpo.resubir, { confirmoCancelados: cuerpo?.confirmoCancelados === true, quien: usuarioDe(req) ?? "", info: cuerpo?.info ?? null });
         console.log(`[subida] ${usuarioDe(req) ?? "?"} manda a volver a subir ${r.resubidos} pedido(s) cancelados en Dropi`);
         json(res, 200, r);
         return;

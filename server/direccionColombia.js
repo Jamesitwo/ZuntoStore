@@ -36,9 +36,9 @@ const TIPOS = [
   // tambien como lo escriben los clientes: "Krra", "Karrera", "Carera"...
   [/^(carrera|cra|kra|kr|cr|carr|crr|car|krra|krr|crra|karrera|karera|carera|carreara|carrrera|krera|kerera|kerrera|crera|carrea|carrra|karrea|k(?=\s*\d|$))\b/, "Cra"],
   // "C18A", "C 18A #8-67": la C sola pegada a un numero es Calle (como la K es Carrera)
-  [/^(calle|cll|cl|call|clle|cale|kalle|kll|c(?=\s*\d|$))\b/, "Calle"],
+  [/^(calle|cll|cl|cle|call|clle|cale|kalle|kll|c(?=\s*\d|$))\b/, "Calle"],
   [/^(diagonal|diag|dg|dgl|diagnal)\b/, "Diagonal"],
-  [/^(transversal|transv|trans|tv|tr|tranv|tranversal|trv|trav|travs|trasv|trasversal|trasv|trasnversal|tranversa|transversa|trasversa|trasbersal|transbersal|tranbersal)\b/, "Transversal"],
+  [/^(transversal|transv|trans|tv|tr|tranv|tranversal|trv|trav|travs|traversal|traversa|travesal|travezal|trasv|trasversal|trasv|trasnversal|tranversa|transversa|trasversa|trasbersal|transbersal|tranbersal)\b/, "Transversal"],
   [/^(circular|circ|cq|cir)\b/, "Circular"],
   [/^(autopista|autop)\b/, "Autopista"],
   [/^(avenida|av)\b/, "Avenida"],
@@ -89,7 +89,7 @@ function capitalizarResto(r) {
 }
 
 // Palabras de tipo de via (las mismas de TIPOS) para reconocer dos vias seguidas
-const TIPO_PALABRA = String.raw`(?:avenida\s+carrera|avenida\s+calle|carrera|cra|kra|kr|cr|carr|crr|car|krra|krr|crra|karrera|karera|carera|carreara|carrrera|krera|kerera|kerrera|crera|carrea|carrra|karrea|k(?=\s*\d)|calle|cll|cl|call|clle|cale|kalle|kll|diagonal|diag|dg|dgl|diagnal|transversal|transv|trans|tv|tr|tranv|tranversal|trv|trav|travs|trasversal|trasv|trasnversal|tranversa|transversa|trasversa|trasbersal|transbersal|tranbersal|circular|circ|cq|cir|avenida|av|ak|ac)`;
+const TIPO_PALABRA = String.raw`(?:avenida\s+carrera|avenida\s+calle|carrera|cra|kra|kr|cr|carr|crr|car|krra|krr|crra|karrera|karera|carera|carreara|carrrera|krera|kerera|kerrera|crera|carrea|carrra|karrea|k(?=\s*\d)|calle|cll|cl|cle|call|clle|cale|kalle|kll|diagonal|diag|dg|dgl|diagnal|transversal|transv|trans|tv|tr|tranv|tranversal|trv|trav|travs|traversal|traversa|travesal|travezal|trasversal|trasv|trasnversal|tranversa|transversa|trasversa|trasbersal|transbersal|tranbersal|circular|circ|cq|cir|avenida|av|ak|ac)`;
 // numero de via simple: 12, 12A, 12 A, 12 BB, 12 Bis, 12A Bis B, 12 Sur
 const NUM_SIMPLE = String.raw`\d{1,3}(?:\s?(?!(?:con|de|del|el|la|no|esq|x|y)\b)[a-z]{1,2}(?![a-z]))?(?:\s?bis)?(?:\s?(?![xy]\b)[a-z](?![a-z]))?(?:\s+(?:sur|este|oeste|norte)\b)?`;
 
@@ -136,10 +136,18 @@ export function reescribirCruceConVia(direccion) {
  */
 export function parsearDireccion(direccion) {
   direccion = reescribirCruceConVia(reescribirEsquinaConPlaca(direccion));
+  // letra de la via separada con guion: "27-C 82-C-70" = "27C 82C-70"
+  // (solo una letra sola; "8-67" y "Sur" no se tocan)
+  direccion = String(direccion ?? "").replace(/\b(\d{1,3})\s*-\s*([a-h])(?=\s|-|,|$)/gi, "$1$2");
+  // via - cruce con letra pegado a la placa, sin #: "Calle 11-55A95" =
+  // "Calle 11 # 55A-95" (la letra separa el cruce de la placa)
+  if (!/#|\bn[o°º]\.?\s*\d/i.test(direccion)) {
+    direccion = direccion.replace(/(^|\s)(\d{1,3}[a-z]?)\s*-\s*(\d{1,3})([a-h])(\d{1,3})(?=\s|,|$)/i, "$1$2 # $3$4-$5");
+  }
   // tipo de via pegado al numero: "C18A # 8-67" = "C 18A # 8-67", "Cra18 #5-20"
   // (una C o K sola despues de un numero es la letra de la via: "Calle 11 C9-33")
   direccion = String(direccion ?? "").replace(
-    /(^|[\s,])(c|k|cl|cll|calle|cr|cra|kr|kra|carrera|dg|diag|diagonal|tv|trans|transv|transversal)\.?(\d)/gi,
+    /(^|[\s,])(c|k|cl|cll|cle|calle|cr|cra|kr|kra|carrera|dg|diag|diagonal|tv|trans|transv|transversal)\.?(\d)/gi,
     (todo, antes, tipo, dig, pos, texto) =>
       tipo.length === 1 && /\d[a-z]?\s*$/i.test(texto.slice(0, pos + antes.length)) ? todo : `${antes}${tipo} ${dig}`,
   );

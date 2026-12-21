@@ -546,3 +546,26 @@ test("«C18A» es Calle 18A (la C sola pegada al número es Calle)", async () =>
   assert.equal(validarDireccion("Torre C1 Apto 302, Calle 3 # 4-5").ok, true);
   assert.match(validarDireccion("Torre C1 Apto 302, Calle 3 # 4-5").normalizada, /^Calle 3 # 4-5/);
 });
+
+test("«Traversal» (mal escrito) es Transversal", async () => {
+  const { validarDireccion } = await import("../direccionColombia.js");
+  const r = validarDireccion("Traversal 10B 8-4, El Progreso");
+  assert.equal(r.ok, true);
+  assert.match(r.normalizada, /^Transversal 10B # 8-4/);
+});
+
+test("letra de la vía separada con guion: «27-C 82-C-70»", async () => {
+  const { validarDireccion } = await import("../direccionColombia.js");
+  assert.equal(validarDireccion("Carrera 27-C 82-C-70, Villa Rosario").normalizada, "Cra 27C # 82C-70, Villa Rosario");
+  assert.equal(validarDireccion("Calle 10 # 8-67").normalizada, "Calle 10 # 8-67");
+});
+
+test("vía - cruce con letra pegado a la placa: «Calle 11-55A95»", async () => {
+  const { validarDireccion } = await import("../direccionColombia.js");
+  assert.equal(validarDireccion("Calle 11-55A95, Apto segundo piso").normalizada, "Calle 11 # 55A-95, Apto segundo piso");
+});
+
+test("«CLE» es Calle", async () => {
+  const { validarDireccion } = await import("../direccionColombia.js");
+  assert.equal(validarDireccion("CLE 14 B # 9 - 46,El matadero").normalizada, "Calle 14B # 9-46, El matadero");
+});

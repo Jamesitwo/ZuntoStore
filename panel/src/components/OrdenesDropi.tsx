@@ -27,7 +27,7 @@ interface Fila {
   cancelada?: boolean;
   resultado?: string;
 }
-interface FilaOp {
+export interface FilaOp {
   id: string;
   ok: boolean;
   estado: string;
@@ -42,7 +42,7 @@ interface FilaOp {
   aSubir: boolean;
   subida?: { accion: string; detalle: string; ordenDropi?: string | null; final?: boolean };
 }
-interface Operacion {
+export interface Operacion {
   ts: string;
   quien: string;
   accion: string;
@@ -52,7 +52,7 @@ interface Operacion {
   resumen: { canceladas: number; aSubir: number; subidos: number; pendientes: number; frenados: number; aMano: number; quitados?: number };
 }
 
-function EstadoSubida({ f }: { f: FilaOp }) {
+export function EstadoSubida({ f }: { f: FilaOp }) {
   if (!f.subida) return <span className="muted">{f.resultado || "—"}</span>;
   const s = f.subida;
   if (s.accion === "subido") return <span className="badge ok">✓ Subido{s.ordenDropi ? ` · orden ${s.ordenDropi}` : ""}</span>;

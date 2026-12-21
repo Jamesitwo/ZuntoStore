@@ -18,7 +18,7 @@ import path from "node:path";
 import { ErrorApi } from "./errores.js";
 import { ejecutarAgente, esCodigoProducto, parsearPrecio, resumenDePedido, textoVariantes } from "./agente.js";
 import { varianteDeProducto } from "./variantes.js";
-import { cambiarEstado, construirBody } from "./estado.js";
+import { cambiarEstado, construirBody, ESTADOS_PEDIDO } from "./estado.js";
 import { direccionConReferencias, recogeEnOficina, validarDireccion } from "./direccionColombia.js";
 import { oficinaQueCoincide } from "./oficinasInter.js";
 import { DIRECCION_OFICINA_INTER } from "./dropiNavegador.js";
@@ -2568,7 +2568,79 @@ export function crearSubidaAutomatica({
      * se suben ya, con todas las validaciones. Solo con la confirmacion de que
      * se cancelaron en Dropi: si no, quedarian dobles.
      */
-    resubir(ids = [], { confirmoCancelados = false, quien = "", transportadora = null, transportadora2 = null } = {}) {
+    /**
+     * Revisa los pedidos que se quieren volver a subir, sin tocar nada: datos
+     * del cliente, producto, estado en LucidSales, su orden de Dropi y si esa
+     * orden ya esta cancelada (si sigue activa, subirlo otra vez la duplica).
+     */
+    async revisarResubida(ids = []) {
+      const lista = [...new Set((Array.isArray(ids) ? ids : []).map((x) => String(x ?? "").replace(/\D/g, "")).filter(Boolean))].slice(0, 300);
+      if (!lista.length) throw new ErrorApi(400, "No llegó ningún id de pedido");
+      const c = leer();
+      const tiendas = tiendasARevisar(c);
+      let sesion = null;
+      if (dropiOrdenes) sesion = await dropiOrdenes.sesion().catch(() => null);
+      const filas = [];
+      for (const k of lista) {
+        actividad(`revisando pedido ${k} para volver a subir`);
+        let p = null;
+        let tienda = null;
+        for (const t of tiendas) {
+          try {
+            const x = await cliente.obtenerPedido(k, t);
+            if (x && (x.id ?? x.idPedido)) {
+              p = x;
+              tienda = Number(t);
+              break;
+            }
+          } catch {
+            /* no es de esta tienda */
+          }
+        }
+        if (!p) {
+          filas.push({ id: k, encontrado: false, problema: "no se encontró en LucidSales (revisa el ID)" });
+          continue;
+        }
+        const r = resumenDePedido(p);
+        const previo = c.procesados?.[k];
+        const idDropi = String(p.idPedidoDropi ?? previo?.dropi?.id ?? "").replace(/\D/g, "") || null;
+        const fila = {
+          id: k,
+          encontrado: true,
+          numero: p.idPedido ?? null,
+          tienda,
+          nombre: r.cliente,
+          telefono: String(r.telefono ?? "").replace(/\D/g, "").slice(-10),
+          ciudad: typeof p.Ciudad === "string" ? p.Ciudad : "",
+          producto: (r.productos ?? []).map((x) => `${x.cantidad ?? 1} x ${x.nombre || "producto"}`).join(", "),
+          estadoLucid: ESTADOS_PEDIDO[Number(p.EstadoPedido)] ?? String(p.EstadoPedido ?? ""),
+          idDropi,
+          zunto: previo?.accion ?? null,
+          enCurso: Boolean(c.resubidos?.[k] && !c.resubidos[k].hecho),
+        };
+        if (idDropi && dropiOrdenes && sesion?.ok) {
+          const d = await dropiOrdenes.detalle(idDropi, sesion).catch(() => null);
+          if (d?.ok) {
+            fila.estadoDropi = d.orden.estado;
+            fila.transportadora = d.orden.transportadora ?? "";
+            if (!/CANCELAD|REEMPLAZAD/i.test(d.orden.estado)) {
+              fila.problema = `su orden de Dropi ${idDropi} sigue en «${d.orden.estado}»: cancélala antes o quedará doble`;
+              fila.activa = true;
+            }
+          } else if (d) fila.avisoDropi = d.motivo;
+        } else if (!idDropi) fila.avisoDropi = "no se sabe su orden de Dropi (revisa que no esté en Dropi)";
+        if (Number(p.EstadoPedido) === 1) fila.problema = fila.problema ?? "está Cancelado en LucidSales";
+        if (fila.enCurso) fila.problema = fila.problema ?? "ya se está volviendo a subir";
+        filas.push(fila);
+      }
+      return {
+        ok: true,
+        filas,
+        resumen: { total: lista.length, encontrados: filas.filter((f) => f.encontrado).length, listos: filas.filter((f) => f.encontrado && !f.problema).length, conProblema: filas.filter((f) => f.problema).length },
+      };
+    },
+
+    resubir(ids = [], { confirmoCancelados = false, quien = "", transportadora = null, transportadora2 = null, info = null } = {}) {
       if (confirmoCancelados !== true) throw new ErrorApi(400, "Confirma que ya cancelaste esas órdenes en Dropi (si no, quedarían dobles)");
       const lista = [...new Set((Array.isArray(ids) ? ids : []).map((x) => String(x ?? "").replace(/\D/g, "")).filter(Boolean))].slice(0, 500);
       if (!lista.length) throw new ErrorApi(400, "No llegó ningún id de pedido");
@@ -2596,9 +2668,39 @@ export function crearSubidaAutomatica({
       // que no crezca sin limite
       const claves = Object.keys(c.resubidos);
       if (claves.length > 2000) for (const x of claves.slice(0, claves.length - 2000)) delete c.resubidos[x];
+      // queda en el historial de operaciones (con como va cada subida)
+      if (info && typeof info === "object") {
+        const txt = (v, n = 120) => String(v ?? "").slice(0, n);
+        c.operacionesDropi = [
+          {
+            ts,
+            quien: txt(quien, 80),
+            accion: "volver-a-subir",
+            transportadora: Number(transportadora) || null,
+            filas: lista.map((k) => {
+              const i = info[k] ?? {};
+              return {
+                id: txt(i.idDropi || c.resubidos[k]?.anterior?.idDropi || "—", 20),
+                ok: true,
+                estado: txt(i.estadoDropi, 40),
+                nombre: txt(i.nombre),
+                telefono: txt(i.telefono, 15),
+                ciudad: txt(i.ciudad, 60),
+                transportadora: txt(i.transportadora, 40),
+                guia: "",
+                pedido: { id: k, numero: i.numero ?? null, estado: null },
+                cancelada: true,
+                resultado: txt(i.producto, 160),
+                aSubir: true,
+              };
+            }),
+          },
+          ...(c.operacionesDropi ?? []),
+        ].slice(0, 15);
+      }
       if (!guardar(c)) throw new ErrorApi(500, "No se pudo guardar");
       subirYa(lista);
-      return { ok: true, resubidos: lista.length, ahora: true };
+      return { ok: true, resubidos: lista.length, ahora: true, ts };
     },
 
     rearmarRevision() {

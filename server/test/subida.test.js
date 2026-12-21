@@ -2072,6 +2072,43 @@ test("agotado cancelado por una persona: sale de agotados y no se reintenta", as
   fs.rmSync(ruta, { force: true });
 });
 
+test("volver a subir: revisar muestra los datos y avisa si la orden de Dropi sigue activa; al subir queda en el historial", async () => {
+  const dropiOrdenes = {
+    sesion: async () => ({ ok: true, token: "t" }),
+    detalle: async (id) =>
+      ({
+        90001: { ok: true, orden: { id: "90001", estado: "CANCELADO", transportadora: "COORDINADORA" } },
+        90002: { ok: true, orden: { id: "90002", estado: "PENDIENTE", transportadora: "ENVIA" } },
+      })[id] ?? { ok: false, motivo: "no" },
+  };
+  const { s, ruta, subidos } = armar({
+    pedidos: [
+      { id: 1, EstadoPedido: 2, completo: { ...COMPLETO, EstadoPedido: 2, idPedidoDropi: "90001" } },
+      { id: 2, EstadoPedido: 2, completo: { ...COMPLETO, id: 2, EstadoPedido: 2, idPedidoDropi: "90002" } },
+    ],
+    dropiOrdenes,
+  });
+  s.configurar({ automatico: true, dryRun: false, estados: [0, 3] });
+  const rev = await s.revisarResubida(["1", "2", "99999"]);
+  const f1 = rev.filas.find((f) => f.id === "1");
+  const f2 = rev.filas.find((f) => f.id === "2");
+  assert.equal(f1.estadoDropi, "CANCELADO");
+  assert.equal(f1.problema, undefined);
+  assert.match(f2.problema, /sigue en «PENDIENTE»/);
+  assert.match(rev.filas.find((f) => f.id === "99999").problema, /no se encontró/);
+  assert.equal(subidos.length, 0, "revisar no sube nada");
+  const r = s.resubir(["1"], { confirmoCancelados: true, quien: "ana", info: { 1: { nombre: "Ana", telefono: "3001234567", numero: 67001, idDropi: "90001", producto: "1 x Taladro" } } });
+  assert.ok(r.ts);
+  for (let i = 0; i < 60 && !subidos.length; i++) await new Promise((x) => setTimeout(x, 50));
+  await new Promise((x) => setTimeout(x, 150));
+  const op = s.operacionesDropi().operaciones.find((o) => o.ts === r.ts);
+  assert.equal(op.accion, "volver-a-subir");
+  assert.equal(op.filas[0].nombre, "Ana");
+  assert.equal(op.filas[0].subida.accion, "subido");
+  assert.equal(s.operacionesDropi().operaciones.filter((o) => o.ts === r.ts).length, 1, "sin duplicar con el historial de resubidos");
+  fs.rmSync(ruta, { force: true });
+});
+
 test("nombre de producto que llega como código («ls-prod-94923»): se busca el nombre real", async () => {
   const { completarNombres } = await import("../subidaAutomatica.js");
   const { resumenDePedido } = await import("../agente.js");
