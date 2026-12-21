@@ -2595,9 +2595,9 @@ export function crearSubidaAutomatica({
      */
     /**
      * «Volver a subir» por ID de ORDEN DE DROPI: revisa cada orden en Dropi y
-     * busca su pedido de LucidSales. Solo las CANCELADAS (o reemplazadas) se
-     * pueden volver a subir, y se suben sin validar (ya se valido la vez
-     * anterior). Las que siguen activas no: quedarian dobles.
+     * busca su pedido de LucidSales. Se suben sin validar (ya se valido la
+     * vez anterior). Las que siguen activas en Dropi se pueden subir igual
+     * (lo decide la persona), con el aviso de que quedara otra orden.
      */
     async revisarResubidaDropi(idsDropi = []) {
       if (!dropiOrdenes) throw new ErrorApi(503, "Las órdenes de Dropi no están disponibles en este servidor");
@@ -2618,8 +2618,10 @@ export function crearSubidaAutomatica({
           const ped = (k && (porId.get(k) ?? { id: k })) || cand.find((x) => x.estado !== 1) || cand[0] || null;
           f.pedido = ped ? { id: ped.id, numero: ped.numero ?? null, estado: Number.isInteger(ped.estado) ? ped.estado : null, producto: ped.producto ?? "" } : null;
           f.cancelada = /CANCELAD|REEMPLAZAD/i.test(d.orden.estado);
-          if (!f.cancelada) f.problema = `la orden sigue en «${d.orden.estado}»: cancélala primero (si no, quedaría doble)`;
-          else if (!f.pedido?.id) f.problema = "no se encontró su pedido en LucidSales";
+          // sigue activa en Dropi: se puede subir igual (lo decide la persona),
+          // pero se avisa que quedaria otra orden ademas de esta
+          if (!f.cancelada) f.aviso = `la orden sigue en «${d.orden.estado}» en Dropi: si la subes, quedará otra orden además de esta`;
+          if (!f.pedido?.id) f.problema = "no se encontró su pedido en LucidSales";
           else if (f.pedido.estado === 1) f.problema = "su pedido está Cancelado en LucidSales";
           else if (c.resubidos?.[f.pedido.id] && !c.resubidos[f.pedido.id].hecho) f.problema = "ya se está volviendo a subir";
         }
@@ -2628,11 +2630,16 @@ export function crearSubidaAutomatica({
       return {
         ok: true,
         filas,
-        resumen: { total: lista.length, listos: filas.filter((f) => !f.problema).length, conProblema: filas.filter((f) => f.problema).length },
+        resumen: {
+          total: lista.length,
+          listos: filas.filter((f) => !f.problema).length,
+          activas: filas.filter((f) => !f.problema && f.aviso).length,
+          conProblema: filas.filter((f) => f.problema).length,
+        },
       };
     },
 
-    /** Vuelve a subir (sin validar) las ordenes de Dropi canceladas que se elijan. */
+    /** Vuelve a subir (sin validar) las ordenes de Dropi que se elijan (canceladas o no). */
     async resubirDesdeDropi(idsDropi = [], { quien = "" } = {}) {
       const rev = await this.revisarResubidaDropi(idsDropi);
       const listas = rev.filas.filter((f) => !f.problema && f.pedido?.id);

@@ -2129,7 +2129,8 @@ test("volver a subir por ID de Dropi: solo las canceladas, y sin validar", async
   const rev = await s.revisarResubidaDropi(["90001", "90002", "90003"]);
   assert.equal(rev.filas[0].pedido.id, "1");
   assert.equal(rev.filas[0].problema, undefined);
-  assert.match(rev.filas[1].problema, /sigue en «PENDIENTE»/);
+  assert.match(rev.filas[1].aviso, /sigue en «PENDIENTE»/, "activa: se avisa pero no bloquea");
+  assert.match(rev.filas[1].problema, /no se encontró su pedido/);
   assert.match(rev.filas[2].problema, /no le pertenece/);
   const r = await s.resubirDesdeDropi(["90001", "90002"], { quien: "ana" });
   assert.equal(r.resubidos, 1);
