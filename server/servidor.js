@@ -2255,6 +2255,17 @@ export function crearManejador({
         return;
       }
       // volver a subir pedidos que se cancelaron en Dropi
+      if (Array.isArray(cuerpo?.revisarResubirDropi)) {
+        json(res, 200, await subida.revisarResubidaDropi(cuerpo.revisarResubirDropi));
+        return;
+      }
+      if (Array.isArray(cuerpo?.resubirDropi)) {
+        if (cuerpo?.confirmoCancelados !== true) throw new ErrorApi(400, "Confirma la operación");
+        const r = await subida.resubirDesdeDropi(cuerpo.resubirDropi, { quien: usuarioDe(req) ?? "" });
+        console.log(`[subida] ${usuarioDe(req) ?? "?"} vuelve a subir ${r.resubidos} orden(es) canceladas en Dropi (sin validar)`);
+        json(res, 200, r);
+        return;
+      }
       if (Array.isArray(cuerpo?.revisarResubir)) {
         json(res, 200, await subida.revisarResubida(cuerpo.revisarResubir));
         return;

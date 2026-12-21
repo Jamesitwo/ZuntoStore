@@ -2109,6 +2109,41 @@ test("volver a subir: revisar muestra los datos y avisa si la orden de Dropi sig
   fs.rmSync(ruta, { force: true });
 });
 
+test("volver a subir por ID de Dropi: solo las canceladas, y sin validar", async () => {
+  const dropiOrdenes = {
+    sesion: async () => ({ ok: true, token: "t" }),
+    detalle: async (id) =>
+      ({
+        90001: { ok: true, orden: { id: "90001", estado: "CANCELADO", telefono: "3001234567", nombre: "Ana", transportadora: "COORDINADORA" } },
+        90002: { ok: true, orden: { id: "90002", estado: "PENDIENTE", telefono: "3009999999", nombre: "Beto" } },
+      })[id] ?? { ok: false, motivo: "Esta orden no le pertenece" },
+  };
+  let agente = 0;
+  const { s, ruta, subidos } = armar({
+    pedidos: [{ id: 1, EstadoPedido: 2, Movil: "+573001234567", completo: { ...COMPLETO, EstadoPedido: 2 } }],
+    dropiOrdenes,
+    alExtraer: () => agente++,
+  });
+  s.configurar({ automatico: true, dryRun: false, estados: [0, 3] });
+  s.registrarResultado(1, "subido", "creado en Dropi #90001", { dropi: { id: "90001" } });
+  const rev = await s.revisarResubidaDropi(["90001", "90002", "90003"]);
+  assert.equal(rev.filas[0].pedido.id, "1");
+  assert.equal(rev.filas[0].problema, undefined);
+  assert.match(rev.filas[1].problema, /sigue en «PENDIENTE»/);
+  assert.match(rev.filas[2].problema, /no le pertenece/);
+  const r = await s.resubirDesdeDropi(["90001", "90002"], { quien: "ana" });
+  assert.equal(r.resubidos, 1);
+  assert.equal(r.noSuben.length, 1);
+  for (let i = 0; i < 60 && !subidos.length; i++) await new Promise((x) => setTimeout(x, 50));
+  await new Promise((x) => setTimeout(x, 150));
+  assert.equal(subidos.length, 1);
+  assert.equal(agente, 0, "sin IA");
+  assert.equal(s.estadoPedido(1).accion, "subido");
+  const op = s.operacionesDropi().operaciones.find((o) => o.ts === r.ts);
+  assert.equal(op.filas[0].id, "90001");
+  fs.rmSync(ruta, { force: true });
+});
+
 test("nombre de producto que llega como código («ls-prod-94923»): se busca el nombre real", async () => {
   const { completarNombres } = await import("../subidaAutomatica.js");
   const { resumenDePedido } = await import("../agente.js");

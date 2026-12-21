@@ -1,10 +1,10 @@
 // Volver a subir pedidos que ya estaban en Dropi y se CANCELARON alla (p. ej.
-// el proveedor cambio la generacion de guias). Se pegan los ids de los
-// pedidos de LucidSales:
-//   1. se REVISAN sin tocar nada (cliente, producto, estado, su orden de Dropi
-//      y si esa orden ya esta cancelada: si sigue activa, quedaria doble)
-//   2. se suben los elegidos, con todas las validaciones
-//   3. se ve como termino cada uno (subido / no se subio y por que)
+// el proveedor cambio la generacion de guias). Se pegan los IDs de las
+// ORDENES DE DROPI:
+//   1. se REVISAN sin tocar nada: estado en Dropi, cliente y su pedido de
+//      LucidSales. Solo las CANCELADAS se pueden volver a subir.
+//   2. se suben sin validar (ya se validaron la primera vez)
+//   3. se ve como termino cada una (subido / no se subio y por que)
 import { useCallback, useEffect, useState } from "react";
 import { backend } from "../api/backend";
 import { errMsg } from "../api/client";
@@ -12,26 +12,22 @@ import { useToast } from "./Toast";
 import { EstadoSubida, type Operacion } from "./OrdenesDropi";
 
 interface FilaRevision {
-  id: string;
-  encontrado: boolean;
-  numero?: number | string | null;
+  idDropi: string;
+  ok: boolean;
+  estadoDropi?: string;
   nombre?: string;
   telefono?: string;
   ciudad?: string;
-  producto?: string;
-  estadoLucid?: string;
-  idDropi?: string | null;
-  estadoDropi?: string;
   transportadora?: string;
-  zunto?: string | null;
+  guia?: string;
+  cancelada?: boolean;
+  pedido?: { id: string; numero?: number | string | null; estado?: number | null; producto?: string } | null;
   problema?: string;
-  avisoDropi?: string;
-  activa?: boolean;
 }
 interface Revision {
   ok: boolean;
   filas: FilaRevision[];
-  resumen: { total: number; encontrados: number; listos: number; conProblema: number };
+  resumen: { total: number; listos: number; conProblema: number };
 }
 
 export function VolverASubir() {
@@ -43,17 +39,17 @@ export function VolverASubir() {
   const [trabajando, setTrabajando] = useState<"revisar" | "subir" | null>(null);
   const [tsOp, setTsOp] = useState<string | null>(null);
   const [op, setOp] = useState<Operacion | null>(null);
-  const ids = [...new Set(texto.split(/[^\d]+/).filter((x) => x.length >= 4))];
+  const ids = [...new Set(texto.split(/[^\d]+/).filter((x) => x.length >= 5))];
 
   const revisar = async () => {
     setTrabajando("revisar");
     setOp(null);
     setTsOp(null);
     try {
-      const r = await backend<Revision>("/api/subida/reintentar", { method: "POST", body: { revisarResubir: ids } });
+      const r = await backend<Revision>("/api/subida/reintentar", { method: "POST", body: { revisarResubirDropi: ids } });
       setRevision(r);
-      // por defecto: todos los encontrados sin problema
-      setElegidos(new Set(r.filas.filter((f) => f.encontrado && !f.problema).map((f) => f.id)));
+      // por defecto: todas las que se pueden subir
+      setElegidos(new Set(r.filas.filter((f) => !f.problema).map((f) => f.idDropi)));
       setConfirmo(false);
     } catch (e) {
       toast.error(errMsg(e));
@@ -64,15 +60,14 @@ export function VolverASubir() {
 
   const subir = async () => {
     if (!revision) return;
-    const lista = revision.filas.filter((f) => elegidos.has(f.id));
+    const lista = revision.filas.filter((f) => elegidos.has(f.idDropi) && !f.problema);
     if (!lista.length) return;
     setTrabajando("subir");
     try {
-      const info = Object.fromEntries(
-        lista.map((f) => [f.id, { nombre: f.nombre, telefono: f.telefono, ciudad: f.ciudad, numero: f.numero, idDropi: f.idDropi, estadoDropi: f.estadoDropi, transportadora: f.transportadora, producto: f.producto }]),
-      );
-      const r: any = await backend("/api/subida/reintentar", { method: "POST", body: { resubir: lista.map((f) => f.id), confirmoCancelados: true, info } });
-      toast.success(`${r?.resubidos ?? lista.length} pedido(s) se están volviendo a subir, uno por uno`);
+      const r: any = await backend("/api/subida/reintentar", { method: "POST", body: { resubirDropi: lista.map((f) => f.idDropi), confirmoCancelados: true } });
+      const no: Array<{ idDropi: string; motivo: string }> = r?.noSuben ?? [];
+      toast.success(`${r?.resubidos ?? 0} pedido(s) se están volviendo a subir, uno por uno${no.length ? ` · ${no.length} no (cambiaron mientras tanto)` : ""}`);
+      if (no.length) toast.error(no.slice(0, 3).map((x) => `${x.idDropi}: ${x.motivo}`).join(" · "));
       setTsOp(r?.ts ?? null);
       setRevision(null);
       setTexto("");
@@ -106,15 +101,15 @@ export function VolverASubir() {
       else n.add(id);
       return n;
     });
-  const nActivas = revision?.filas.filter((f) => elegidos.has(f.id) && f.activa).length ?? 0;
 
   return (
     <details className="card volver-a-subir">
       <summary className="card-title">↻ Volver a subir pedidos cancelados en Dropi</summary>
       <p className="muted small">
         Para pedidos que ya estaban en Dropi y se cancelaron allá (por ejemplo, porque el proveedor cambió la generación de guías).
-        Pega los <strong>ID de los pedidos de LucidSales</strong> (uno por línea o separados por coma). Primero se revisan sin tocar
-        nada; después se suben los que elijas, con todas las validaciones, aunque estén Confirmados y sin tomarlos por repetidos.
+        Pega los <strong>ID de las órdenes de Dropi</strong> (como te los pasa el proveedor; uno por línea o separados por coma).
+        Primero se revisan sin tocar nada: solo las que ya están <strong>CANCELADAS</strong> en Dropi se pueden volver a subir, y se
+        suben <strong>sin validar</strong> (ya se validaron la primera vez), aunque estén Confirmados y sin tomarlos por repetidos.
       </p>
       <textarea
         rows={5}
@@ -123,17 +118,17 @@ export function VolverASubir() {
           setTexto(e.target.value);
           setRevision(null);
         }}
-        placeholder={"8779387\n8776938\n…"}
+        placeholder={"100537240\n100537068\n…"}
       />
       <button type="button" className="btn" disabled={!ids.length || Boolean(trabajando)} onClick={() => void revisar()}>
-        {trabajando === "revisar" ? `Revisando ${ids.length} pedido(s)…` : `1. Revisar ${ids.length || ""} pedido(s)`}
+        {trabajando === "revisar" ? `Revisando ${ids.length} orden(es)…` : `1. Revisar ${ids.length || ""} orden(es)`}
       </button>
 
       {revision ? (
         <div className="ordenes-dropi-tabla">
           <p className="small">
-            {revision.resumen.total} pedido(s) · {revision.resumen.encontrados} encontrados · {revision.resumen.listos} listos para subir
-            {revision.resumen.conProblema ? ` · ${revision.resumen.conProblema} con algo que revisar` : ""}
+            {revision.resumen.total} orden(es) · {revision.resumen.listos} se pueden volver a subir
+            {revision.resumen.conProblema ? ` · ${revision.resumen.conProblema} no` : ""}
           </p>
           <table className="tabla">
             <thead>
@@ -141,53 +136,44 @@ export function VolverASubir() {
                 <th>
                   <input
                     type="checkbox"
-                    aria-label="Elegir todos"
-                    checked={revision.filas.filter((f) => f.encontrado).every((f) => elegidos.has(f.id))}
-                    onChange={(e) => setElegidos(new Set(e.target.checked ? revision.filas.filter((f) => f.encontrado).map((f) => f.id) : []))}
+                    aria-label="Elegir todas"
+                    checked={revision.filas.filter((f) => !f.problema).every((f) => elegidos.has(f.idDropi))}
+                    onChange={(e) => setElegidos(new Set(e.target.checked ? revision.filas.filter((f) => !f.problema).map((f) => f.idDropi) : []))}
                   />
                 </th>
-                <th>Pedido</th>
+                <th>Orden Dropi</th>
+                <th>Estado en Dropi</th>
                 <th>Cliente</th>
-                <th>Producto</th>
-                <th>En LucidSales</th>
-                <th>Orden de Dropi</th>
-                <th>Revisar</th>
+                <th>Pedido LucidSales</th>
+                <th>¿Se sube?</th>
               </tr>
             </thead>
             <tbody>
               {revision.filas.map((f) => (
-                <tr key={f.id} className={!f.encontrado || f.activa ? "mal" : f.problema ? "aviso" : "bien"}>
-                  <td>{f.encontrado ? <input type="checkbox" checked={elegidos.has(f.id)} onChange={() => marcar(f.id)} /> : null}</td>
-                  <td>
-                    {f.encontrado ? (
-                      <a href={`/pedidos/${f.id}`} target="_blank" rel="noreferrer">
-                        #{f.numero ?? f.id}
-                      </a>
-                    ) : (
-                      f.id
-                    )}
+                <tr key={f.idDropi} className={f.problema ? "mal" : "bien"}>
+                  <td>{!f.problema ? <input type="checkbox" checked={elegidos.has(f.idDropi)} onChange={() => marcar(f.idDropi)} /> : null}</td>
+                  <td>{f.idDropi}</td>
+                  <td className="small">
+                    {f.estadoDropi ?? "—"}
+                    {f.transportadora ? <span className="muted"> · {f.transportadora}</span> : null}
+                    {f.guia ? <div className="muted">guía {f.guia}</div> : null}
                   </td>
                   <td>
                     {f.nombre}
                     {f.ciudad ? <span className="muted small"> · {f.ciudad}</span> : null}
                     {f.telefono ? <div className="small">📞 {f.telefono}</div> : null}
                   </td>
-                  <td className="small">{f.producto}</td>
-                  <td className="small">{f.estadoLucid}</td>
                   <td className="small">
-                    {f.idDropi ? (
-                      <>
-                        {f.idDropi}
-                        {f.estadoDropi ? <div className={/CANCELAD|REEMPLAZAD/i.test(f.estadoDropi) ? "muted" : ""}>{f.estadoDropi}{f.transportadora ? ` · ${f.transportadora}` : ""}</div> : null}
-                      </>
+                    {f.pedido?.id ? (
+                      <a href={`/pedidos/${f.pedido.id}`} target="_blank" rel="noreferrer">
+                        #{f.pedido.numero ?? f.pedido.id}
+                      </a>
                     ) : (
-                      <span className="muted">—</span>
+                      <span className="muted">no encontrado</span>
                     )}
+                    {f.pedido?.producto ? <div className="muted">{f.pedido.producto}</div> : null}
                   </td>
-                  <td className="small">
-                    {f.problema ? <strong>{f.problema}</strong> : <span>✓ listo</span>}
-                    {f.avisoDropi ? <div className="muted">{f.avisoDropi}</div> : null}
-                  </td>
+                  <td className="small">{f.problema ? <strong>✕ {f.problema}</strong> : <span>✓ sí, sin validar</span>}</td>
                 </tr>
               ))}
             </tbody>
@@ -196,8 +182,7 @@ export function VolverASubir() {
             <div className="ordenes-dropi-confirmar">
               <label className="check-linea">
                 <input type="checkbox" checked={confirmo} onChange={(e) => setConfirmo(e.target.checked)} />
-                Las órdenes de Dropi de estos {elegidos.size} pedido(s) ya están canceladas (si no, quedarían dobles)
-                {nActivas ? ` — OJO: ${nActivas} todavía aparece(n) activa(s) en Dropi` : ""}.
+                Volver a subir {elegidos.size} pedido(s) <strong>sin validar</strong> (sus órdenes ya están canceladas en Dropi).
               </label>
               <button type="button" className="btn primary" disabled={!confirmo || Boolean(trabajando)} onClick={() => void subir()}>
                 {trabajando === "subir" ? "Enviando…" : `2. Volver a subir ${elegidos.size} pedido(s)`}
